@@ -6,14 +6,21 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using InventorApplication = Inventor.Application;
+using Color = System.Drawing.Color;
+using Point = System.Drawing.Point;
+using TextBox = System.Windows.Forms.TextBox;
+using Application = System.Windows.Forms.Application;
+using File = System.IO.File;
+using Path = System.IO.Path;
+using Environment = System.Environment;
 
 namespace InventorDxfExporter.UI.Forms;
 
 public sealed class StepExportForm : Form
 {
-    private readonly InventorApplication _application;
-    private readonly Document _document;
-    private readonly StepExportService _service;
+    private readonly InventorApplication? _application;
+    private readonly Document? _document;
+    private readonly StepExportService? _service;
     private readonly StepExportSettingsStore _settingsStore = new();
     private readonly StepExportSettings _settings;
     private readonly List<StepPartItem> _items;
@@ -26,14 +33,22 @@ public sealed class StepExportForm : Form
     private readonly Button _close = UiStyles.CreateButton("Đóng");
     private bool _exporting;
     private bool _cancelled;
+    private readonly bool _previewMode;
 
     public StepExportForm(InventorApplication application, Document document)
+        : this(application, document, null)
     {
-        _application = application ?? throw new ArgumentNullException(nameof(application));
-        _document = document ?? throw new ArgumentNullException(nameof(document));
-        _service = new StepExportService(application);
-        _settings = _settingsStore.Load();
-        var collection = _service.Collect(document);
+    }
+
+    private StepExportForm(InventorApplication? application, Document? document,
+        StepCollectResult? previewCollection)
+    {
+        _previewMode = previewCollection is not null;
+        _application = application;
+        _document = document;
+        _service = application is null ? null : new StepExportService(application);
+        _settings = _previewMode ? new StepExportSettings() : _settingsStore.Load();
+        var collection = previewCollection ?? _service!.Collect(document!);
         _items = collection.Items;
 
         UiStyles.Initialize(this);
@@ -69,12 +84,27 @@ public sealed class StepExportForm : Form
         };
         _grid.CellDoubleClick += (_, e) =>
         {
-            if (e.RowIndex >= 0 && e.ColumnIndex == 2)
+            if (!_previewMode && e.RowIndex >= 0 && e.ColumnIndex == 2)
                 Preview(_items[e.RowIndex]);
         };
 
         BuildLayout(collection);
         UpdateSelection();
+    }
+
+    public static StepExportForm CreatePreviewForm()
+    {
+        var collection = new StepCollectResult();
+        collection.Items.AddRange(new[]
+        {
+            new StepPartItem { Document = null!, DocumentKey = "preview:bracket", PartNumber = "BRACKET-01", Material = "SS400", Quantity = 2 },
+            new StepPartItem { Document = null!, DocumentKey = "preview:cover", PartNumber = "COVER-02", Material = "SUS304", Quantity = 1 },
+            new StepPartItem { Document = null!, DocumentKey = "preview:shaft", PartNumber = "SHAFT-03", Material = "SCM440", Quantity = 4 },
+            new StepPartItem { Document = null!, DocumentKey = "preview:frame", PartNumber = "FRAME-04", Material = "A5052", Quantity = 1 }
+        });
+        collection.SkippedLibrary = 2;
+        collection.SkippedOther = 1;
+        return new StepExportForm(null, null, collection);
     }
 
     private void ConfigureGrid()
@@ -136,15 +166,30 @@ public sealed class StepExportForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3,
+            RowCount = 4,
             Padding = Padding.Empty
         };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
 
         root.Controls.Add(UiStyles.CreateHeader("Xuất STEP từng chi tiết",
             BuildInfo(collection)), 0, 0);
+
+        var selectionBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(12, 4, 16, 4),
+            BackColor = UiStyles.Canvas,
+            Margin = Padding.Empty
+        };
+        _selectAll.MinimumSize = new Size(170, 36);
+        _selectAll.Margin = Padding.Empty;
+        selectionBar.Controls.Add(_selectAll);
+        root.Controls.Add(selectionBar, 0, 1);
 
         var gridHost = new Panel
         {
@@ -153,7 +198,7 @@ public sealed class StepExportForm : Form
             BackColor = UiStyles.Canvas
         };
         gridHost.Controls.Add(_grid);
-        root.Controls.Add(gridHost, 0, 1);
+        root.Controls.Add(gridHost, 0, 2);
 
         var footer = new TableLayoutPanel
         {
@@ -164,8 +209,8 @@ public sealed class StepExportForm : Form
         };
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 430));
-        footer.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
-        footer.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        footer.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
+        footer.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
 
         _progress.Dock = DockStyle.Fill;
         _progress.Visible = false;
@@ -175,11 +220,15 @@ public sealed class StepExportForm : Form
         _status.AutoSize = false;
         _status.ForeColor = UiStyles.MutedText;
 
-        var buttons = UiStyles.CreateFooter(_selectAll, _settingsButton, _export, _close);
+        _close.MinimumSize = new Size(100, 36);
+        _export.MinimumSize = new Size(112, 36);
+        _settingsButton.MinimumSize = new Size(104, 36);
+        var buttons = UiStyles.CreateFooter(_settingsButton, _export, _close);
+        buttons.Padding = new Padding(12, 5, 16, 11);
         footer.Controls.Add(buttons, 0, 1);
         footer.SetColumnSpan(buttons, 2);
 
-        root.Controls.Add(footer, 0, 2);
+        root.Controls.Add(footer, 0, 3);
         Controls.Add(root);
 
         _selectAll.Click += (_, _) => ToggleAll();
@@ -225,7 +274,10 @@ public sealed class StepExportForm : Form
     {
         using var form = new StepExportSettingsForm(_settings);
         if (form.ShowDialog(this) == DialogResult.OK)
-            _settingsStore.Save(_settings);
+        {
+            if (!_previewMode)
+                _settingsStore.Save(_settings);
+        }
     }
 
     private void Preview(StepPartItem item)
@@ -235,7 +287,7 @@ public sealed class StepExportForm : Form
         try
         {
             Cursor = Cursors.WaitCursor;
-            var previewPath = _service.GetPreview(item);
+            var previewPath = _service!.GetPreview(item);
             using var preview = new StepPreviewForm(item.PartNumber, previewPath);
             preview.ShowDialog(this);
         }
@@ -252,6 +304,25 @@ public sealed class StepExportForm : Form
 
     private void OnExport()
     {
+        if (_previewMode)
+        {
+            var selectedForPreview = _items.Where(item => item.Export).ToList();
+            if (selectedForPreview.Count == 0)
+            {
+                MessageBox.Show(this, "ChÆ°a chá»n chi tiáº¿t nÃ o Ä‘á»ƒ xuáº¥t.", Text,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            foreach (var item in selectedForPreview)
+            {
+                item.Status = "Xem trÆ°á»›c";
+                ReportProgress(selectedForPreview.IndexOf(item) + 1, selectedForPreview.Count, item);
+            }
+            MessageBox.Show(this, "ÄÃ¢y lÃ  xem trÆ°á»›c giao diá»‡n. KhÃ´ng cÃ³ file STEP nÃ o Ä‘Æ°á»£c táº¡o.",
+                Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
         if (_exporting)
         {
             _cancelled = true;
@@ -286,7 +357,7 @@ public sealed class StepExportForm : Form
         string? error = null;
         try
         {
-            result = _service.Export(selected, folder, _settings.DuplicateMode,
+            result = _service!.Export(selected, folder, _settings.DuplicateMode,
                 AskDuplicate, ReportProgress, () => _cancelled);
         }
         catch (Exception ex)
@@ -390,30 +461,32 @@ public sealed class StepExportForm : Form
                     return _settings.FixedFolder;
 
                 case StepSaveMode.NextToDocument:
-                    if (!File.Exists(_document.FullFileName))
+                    if (!File.Exists(_document!.FullFileName))
                     {
                         MessageBox.Show(this, "File đang mở chưa được lưu. Hãy lưu file hoặc đổi cách lưu.",
                             Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                         return string.Empty;
                     }
                     var nextFolder = Path.Combine(
-                        Path.GetDirectoryName(_document.FullFileName)!, "STEP");
+                        Path.GetDirectoryName(_document!.FullFileName)!, "STEP");
                     Directory.CreateDirectory(nextFolder);
                     return nextFolder;
 
                 default:
+                {
                     using var dialog = new FolderBrowserDialog
                     {
                         Description = "Chọn thư mục lưu file STEP",
                         SelectedPath = Directory.Exists(_settings.LastFolder)
                             ? _settings.LastFolder
-                            : (File.Exists(_document.FullFileName)
+                            : (File.Exists(_document!.FullFileName)
                                 ? Path.GetDirectoryName(_document.FullFileName)!
                                 : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory))
                     };
                     return dialog.ShowDialog(this) == DialogResult.OK
                         ? dialog.SelectedPath
                         : string.Empty;
+                }
             }
         }
         catch (Exception ex)

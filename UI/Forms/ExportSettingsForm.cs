@@ -12,6 +12,7 @@ public sealed class ExportSettingsForm : Form
     private readonly DataGridView _layers = new() { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill };
     private readonly ComboBox _bend = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
     private readonly CheckBox _text = new() { Text = "Chèn TEXT thông tin vào DXF", AutoSize = true };
+    private readonly CheckBox _centerLabels = new() { Text = "Chèn số lượng và Part Number ở tâm part", AutoSize = true };
     private readonly ComboBox _alignment = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
     private readonly TextBox _height = Number(10, 1, 92);
     private readonly TextBox _gap = Number(15, 1, 92);
@@ -37,16 +38,43 @@ public sealed class ExportSettingsForm : Form
         _layers.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Enabled", HeaderText = "Xuất", FillWeight = 35 });
         _layers.Columns.Add("Name", "Tên layer");
         _layers.Columns.Add("Description", "Mô tả");
+        _layers.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = "Color",
+            HeaderText = "Màu ACI",
+            ReadOnly = true,
+            FillWeight = 100
+        });
+        _layers.Columns[3].ToolTipText = "Bấm vào ô để mở bảng màu ACI.";
         _layers.Columns[1].ReadOnly = true;
         _layers.Columns[2].ReadOnly = true;
         _layers.Columns[0].FillWeight = 42;
-        _layers.Columns[1].FillWeight = 170;
-        _layers.Columns[2].FillWeight = 205;
+        _layers.Columns[1].FillWeight = 145;
+        _layers.Columns[2].FillWeight = 195;
         UiStyles.StyleGrid(_layers);
         _layers.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft;
         _layers.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
         _layers.AllowUserToResizeRows = false;
         _layers.EditMode = DataGridViewEditMode.EditOnEnter;
+        _layers.CellClick += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex != 3)
+                return;
+            var cell = _layers.Rows[e.RowIndex].Cells[3];
+            int? selectedColor = cell.Tag is int colorIndex ? colorIndex : null;
+            var chosenColor = AciColorPickerForm.Choose(this, selectedColor);
+            if (chosenColor == selectedColor)
+                return;
+            cell.Tag = chosenColor;
+            cell.Value = DxfLayerOptionsBuilder.FormatColorChoice(chosenColor);
+            var previewColor = chosenColor is int aci
+                ? AciColorPalette.GetPreviewColor(aci)
+                : SystemColors.Window;
+            cell.Style.BackColor = previewColor;
+            cell.Style.ForeColor = chosenColor is int
+                ? AciColorPalette.GetContrastColor(previewColor)
+                : SystemColors.ControlText;
+        };
         _layers.RowTemplate.Height = 34;
         _layers.ColumnHeadersHeight = 34;
         _layers.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
@@ -113,17 +141,25 @@ public sealed class ExportSettingsForm : Form
         if (!ValidateNumberInputs()) throw new InvalidOperationException("Vui lòng nhập các giá trị số hợp lệ.");
         settings.BendMode = _bend.Text; settings.AddInfoText = _text.Checked;
         settings.TextAlignment = _alignment.Text;
+        settings.CenterQuantityPartNumber = _centerLabels.Checked;
         if (_text.Checked)
         {
             settings.TextHeight = ReadNumber(_height); settings.TextLineGap = ReadNumber(_gap); settings.TextYOffset = ReadNumber(_yOffset);
         }
         settings.BendUpLen = ReadNumber(_upLen); settings.BendUpInset = ReadNumber(_upInset); settings.BendDownLen = ReadNumber(_downLen); settings.BendDownInset = ReadNumber(_downInset);
         settings.LayerSettings.Clear();
+        settings.LayerColorSettings.Clear();
         _layers.EndEdit();
         foreach (DataGridViewRow row in _layers.Rows)
         {
             var name = Convert.ToString(row.Cells[1].Value, CultureInfo.InvariantCulture) ?? "";
             settings.LayerSettings[name] = Convert.ToBoolean(row.Cells[0].Value ?? false).ToString();
+            if (row.Cells[3].Tag is not int colorIndex)
+                settings.LayerColorSettings.Remove(name);
+            else if (colorIndex is >= 1 and <= 255)
+                settings.LayerColorSettings[name] = colorIndex.ToString(CultureInfo.InvariantCulture);
+            else
+                throw new InvalidOperationException($"Lựa chọn màu không hợp lệ cho layer '{name}'.");
         }
     }
 
@@ -162,16 +198,20 @@ public sealed class ExportSettingsForm : Form
 
         var bendSettings = CreateBendSettingsColumn();
 
-        var textSettings = CreateSettingsColumn(5, 118, 42);
+        var textSettings = CreateSettingsColumn(6, 118, 42);
         _text.Anchor = AnchorStyles.Left;
         _text.Margin = Padding.Empty;
         textSettings.Controls.Add(_text, 0, 0);
         textSettings.SetColumnSpan(_text, 2);
+        _centerLabels.Anchor = AnchorStyles.Left;
+        _centerLabels.Margin = Padding.Empty;
+        textSettings.Controls.Add(_centerLabels, 0, 1);
+        textSettings.SetColumnSpan(_centerLabels, 2);
         _alignment.Width = 120;
-        AddSettingRow(textSettings, 1, "Căn lề", _alignment);
-        AddSettingRow(textSettings, 2, "Cỡ chữ", _height);
-        AddSettingRow(textSettings, 3, "Khoảng cách dòng", _gap);
-        AddSettingRow(textSettings, 4, "Lệch Y", _yOffset);
+        AddSettingRow(textSettings, 2, "Căn lề", _alignment);
+        AddSettingRow(textSettings, 3, "Cỡ chữ", _height);
+        AddSettingRow(textSettings, 4, "Khoảng cách dòng", _gap);
+        AddSettingRow(textSettings, 5, "Lệch Y", _yOffset);
 
         columns.Controls.Add(bendSettings, 0, 0);
         columns.Controls.Add(textSettings, 1, 0);
@@ -267,6 +307,7 @@ public sealed class ExportSettingsForm : Form
     {
         _bend.SelectedItem = s.BendMode; if (_bend.SelectedIndex < 0) _bend.SelectedIndex = 0;
         _text.Checked = s.AddInfoText; _alignment.SelectedItem = s.TextAlignment; if (_alignment.SelectedIndex < 0) _alignment.SelectedIndex = 1;
+        _centerLabels.Checked = s.CenterQuantityPartNumber;
         SetNumber(_height, s.TextHeight, 0.1M, 500M, 1); SetNumber(_gap, s.TextLineGap, 0.1M, 500M, 1); SetNumber(_yOffset, s.TextYOffset, -10000M, 10000M, 1);
         SetNumber(_upLen, s.BendUpLen, 0M, 1000M, 2); SetNumber(_upInset, s.BendUpInset, 0M, 1000M, 2);
         SetNumber(_downLen, s.BendDownLen, 0M, 1000M, 2); SetNumber(_downInset, s.BendDownInset, 0M, 1000M, 2);
@@ -276,7 +317,18 @@ public sealed class ExportSettingsForm : Form
             bool enabled = layer.DefaultEnabled;
             if (s.LayerSettings.TryGetValue(layer.Name, out var stored))
                 enabled = bool.TryParse(stored, out var value) && value;
-            _layers.Rows.Add(enabled, layer.Name, layer.Description);
+            var colorChoice = DxfLayerOptionsBuilder.FormatColorChoice(
+                DxfLayerOptionsBuilder.GetLayerColor(s, layer.Name));
+            _layers.Rows.Add(enabled, layer.Name, layer.Description, colorChoice);
+            var colorCell = _layers.Rows[^1].Cells[3];
+            if (DxfLayerOptionsBuilder.GetLayerColor(s, layer.Name) is int colorIndex)
+            {
+                colorCell.Tag = colorIndex;
+                var previewColor = AciColorPalette.GetPreviewColor(colorIndex);
+                colorCell.Style.BackColor = previewColor;
+                colorCell.Style.ForeColor = AciColorPalette.GetContrastColor(previewColor);
+                colorCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            }
         }
     }
 
@@ -372,7 +424,11 @@ public sealed class ExportSettingsForm : Form
         return dialog.ShowDialog(this) == DialogResult.OK ? name.Text.Trim() : null;
     }
     private void SetLayers(bool value) { foreach (DataGridViewRow row in _layers.Rows) row.Cells[0].Value = value; }
-    private void SetDefaultLayers() { for (int i = 0; i < _layers.Rows.Count; i++) _layers.Rows[i].Cells[0].Value = i < 2; }
+    private void SetDefaultLayers()
+    {
+        for (var index = 0; index < _layers.Rows.Count; index++)
+            _layers.Rows[index].Cells[0].Value = DxfLayerOptionsBuilder.LayerOptions[index].DefaultEnabled;
+    }
 
     private void SetBendInputs() { bool active = _bend.SelectedIndex == 1; _upLen.Enabled = active; _upInset.Enabled = active; _downLen.Enabled = active; _downInset.Enabled = active; }
     private void SetTextInputs() { _height.Enabled = _text.Checked; _gap.Enabled = _text.Checked; _yOffset.Enabled = _text.Checked; _alignment.Enabled = _text.Checked; }

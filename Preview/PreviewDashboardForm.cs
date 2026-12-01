@@ -27,8 +27,8 @@ internal sealed class PreviewDashboardForm : Form
             ("Cài đặt xuất DXF", () => ShowDialog(new ExportSettingsForm(CreateSettings(), previewMode: true))),
             ("Xuất DXF", () => ShowDialog(new DxfExportForm(CreateSettings()))),
             ("Convert STEP", () => ShowDialog(new ConvertStepForm(CreateSettings()))),
+            ("Xuất STEP", () => ShowDialog(StepExportForm.CreatePreviewForm())),
             ("Xuất BOM", () => ShowDialog(new BomForm(new BomExportSettings(), _ => { }))),
-            ("Đổi Part Number / Browser Name", () => ShowDialog(InventorPartNumberBrowserRenamer.CreatePreviewForm())),
             ("Danh sách xem trước DXF", () => ShowExportPreview(items)),
             ("Kiểm tra trước khi xuất", () => ShowDialog(new PreflightReviewForm(preflight))),
             ("Tiến trình thao tác", ShowProgressPreview)

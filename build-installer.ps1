@@ -3,7 +3,7 @@ param(
     [string]$Configuration = 'Release',
     [string]$InventorBinPath = 'C:\Program Files\Autodesk\Inventor 2027\Bin',
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist'),
-    [string]$ProductVersion = '1.0.4'
+    [string]$ProductVersion = '1.0.14'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,6 +55,10 @@ try {
     $closedXml = Join-Path $payloadDirectory 'ClosedXML.dll'
     if (-not (Test-Path $addInAssembly)) { throw "Add-in assembly was not produced: $addInAssembly" }
     if (-not (Test-Path $closedXml)) { throw "ClosedXML.dll was not produced: $closedXml" }
+    foreach ($ruleName in @('Doi_K_Factor_Assembly.vb')) {
+        $rulePath = Join-Path $payloadDirectory $ruleName
+        if (-not (Test-Path $rulePath)) { throw "Required iLogic rule was not included in the add-in payload: $rulePath" }
+    }
     Copy-Item (Join-Path $PSScriptRoot 'InventorDxfExporter.addin') -Destination $payloadDirectory
 
     $componentXml = [System.Text.StringBuilder]::new()
@@ -62,16 +66,17 @@ try {
     $componentIndex = 0
     foreach ($file in Get-ChildItem -LiteralPath $payloadDirectory -File |
         Where-Object { $_.Extension -ne '.pdb' } | Sort-Object Name) {
-        $identity = [System.Text.Encoding]::UTF8.GetBytes("PiDiDii.DXFExporter:$($file.Name)")
+        $identity = [System.Text.Encoding]::UTF8.GetBytes("PiDiDii.DXFExporter:v2:$($file.Name)")
         $sha256 = [System.Security.Cryptography.SHA256]::Create()
         try { $guidBytes = $sha256.ComputeHash($identity)[0..15] }
         finally { $sha256.Dispose() }
         $guidBytes[7] = [byte](($guidBytes[7] -band 0x0F) -bor 0x50)
         $guidBytes[8] = [byte](($guidBytes[8] -band 0x3F) -bor 0x80)
         $componentGuid = ([guid]::new([byte[]]$guidBytes)).ToString('B').ToUpperInvariant()
+        $componentKeyPath = 'Payload_' + $componentGuid.Trim('{}').Replace('-', '')
         $source = [System.Security.SecurityElement]::Escape($file.FullName)
         [void]$componentXml.AppendLine("<Component Id=`"PayloadComponent$componentIndex`" Guid=`"$componentGuid`" Directory=`"AddinsFolder`">")
-        [void]$componentXml.AppendLine("<RegistryValue Root=`"HKCU`" Key=`"Software\PiDiDii\InventorDxfExporter`" Name=`"PayloadFile$componentIndex`" Type=`"integer`" Value=`"1`" KeyPath=`"yes`" />")
+        [void]$componentXml.AppendLine("<RegistryValue Root=`"HKCU`" Key=`"Software\PiDiDii\InventorDxfExporter`" Name=`"$componentKeyPath`" Type=`"integer`" Value=`"1`" KeyPath=`"yes`" />")
         if ($componentIndex -eq 0) {
             [void]$componentXml.AppendLine('<RemoveFolder Id="RemoveAddinsFolder" Directory="AddinsFolder" On="uninstall" /><RemoveFolder Id="RemoveInventorFolder" Directory="InventorFolder" On="uninstall" /><RemoveFolder Id="RemoveAutodeskFolder" Directory="AutodeskFolder" On="uninstall" />')
         }

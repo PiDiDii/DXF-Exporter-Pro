@@ -15,6 +15,8 @@ Dùng checklist này để quyết định MSI có đủ điều kiện phát h�
 
 - [ ] Đã cập nhật `ProductVersion`; phiên bản phải cao hơn bản đang cài nếu kiểm tra nâng cấp.
 - [ ] Chạy `.\build-installer.ps1` thành công; build add-in và MSI không có lỗi hoặc cảnh báo WiX ngoài các cảnh báo đã được chủ động suppress.
+- [ ] MSI không còn đóng gói các rule `KiemTra_LoDongTam.vb` và `SuaHangLoat_iProperty.vb`; hai lệnh tương ứng chạy từ DLL C#.
+- [ ] Ribbon Assembly có riêng panel “Tiền xử lý” và “Xử lý”; Ribbon Part có panel “Xử lý”. Không còn lệnh “Đổi Part Number / Browser Name”.
 - [ ] MSI mới có mặt tại `dist\InventorDxfExporter-Setup.msi`; ghi nhận kích thước hoặc SHA-256 để xác định đúng file đem thử/phát hành.
 - [ ] Không cài add-in bằng cách chép thư mục hoặc manifest thủ công; thử đúng luồng MSI per-user.
 - [ ] Nếu phân phối ngoài phạm vi nội bộ, đã quyết định yêu cầu ký số. Nếu yêu cầu ký, xác minh chữ ký MSI hợp lệ trên máy nhận.
@@ -53,6 +55,15 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 
 - [ ] Chạy preflight/preview; xác nhận danh sách part và thông tin cảnh báo hợp lý. Thử Cancel để chắc chắn chưa xuất file ngoài dự kiến.
 - [ ] Xuất DXF cho part có Flat Pattern; mở DXF và kiểm tra hình dạng, đơn vị/kích thước, layer, bend marks và TEXT theo cấu hình.
+- [ ] Bật ghép DXF; kiểm tra mỗi hàng trong bố cục kết hợp có nhãn độ dày/vật liệu, chỉ chứa một nhóm vật liệu + độ dày, đúng thứ tự vật liệu A–Z/độ dày/số lượng, khoảng cách sheet, giới hạn sheet mỗi hàng, các part được chọn và file `Merged_DXF.dxf`.
+- [ ] Chọn màu ACI riêng cho một số layer, xuất DXF tách và gộp, rồi mở bằng CAD để xác nhận màu layer đúng và cài đặt còn sau khi khởi động lại.
+- [ ] Khi bật “Chèn số lượng và Part Number ở tâm part”, kiểm tra DXF gộp chỉ có hai nhãn ngoài độ dày/vật liệu và TEXT `<Part Number> - <số lượng>` ở tâm từng part; không còn bốn dòng SO LUONG/PART NUMBER cũ. Xác nhận hai nhãn ngoài cách sheet đầu 700 mm, cỡ 35 và cách dòng 100 mm.
+- [ ] Kiểm tra cỡ chữ Part Number/số lượng ở tâm tự giảm ở sheet nhỏ và không tràn ra ngoài sheet; sheet lớn không vượt cỡ 17.5.
+- [ ] Khi gộp, xác nhận DXF lẻ được tạo mặc định. Bật “Xóa DXF lẻ sau khi gộp xong” và xác nhận chỉ DXF lẻ cũ của lần xuất này bị xóa, file gộp vẫn còn.
+- [ ] Với Assembly `.iam`, xác nhận tên file gộp là `<Tên file không đuôi> - Merged_DXF.dxf`, ví dụ `LV3.1 - Merged_DXF.dxf`.
+- [ ] Mở bảng chọn màu ACI và xác nhận cửa sổ/ô màu đủ rộng để đọc rõ, không bị co text.
+- [ ] Chọn màu từ bảng palette ACI trong cài đặt Layer DXF; xác nhận màu hiện tại được đánh dấu, "Mặc định" xóa lựa chọn và Hủy không đổi màu.
+- [ ] Nếu cùng tên layer xung đột cấu hình, xác nhận định nghĩa đầu tiên được dùng và cảnh báo được trả về.
 - [ ] Thử part thiếu Flat Pattern, suppressed, chưa lưu, thiếu material/thickness và reference lỗi; xác nhận từng trường hợp được xử lý/báo cáo rõ, không làm hỏng assembly.
 - [ ] Thử tên trùng, file đích đã tồn tại và lựa chọn overwrite/skip; xác nhận file cũ không bị thay sai.
 - [ ] Xác nhận DXF lỗi/không hợp lệ không thay thế file đích hợp lệ.
@@ -66,6 +77,7 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 - [ ] Thử xuất nhiều lần; xác nhận mỗi lần tạo kết quả đúng, không ghi đè template.
 - [ ] Xác nhận Xuất DXF không cập nhật Description/Thickness và không lưu part nguồn.
 - [ ] Bỏ chọn các layer DXF, đặc biệt `IV_TOOL_CENTER`; xác nhận entity và tên layer đều không còn trong DXF đầu ra khi mở bằng CAD.
+- [ ] Trong Assembly, chạy lệnh **Kiểm tra đồng tâm lỗ** và **Sửa Iproperty**; xác nhận mỗi rule iLogic mở đúng, xử lý dữ liệu và đóng/bỏ qua an toàn.
 - [ ] Thử BOM sau DXF nếu bật; xác nhận BOM phản ánh trạng thái sau thao tác DXF.
 
 ## 5. Nâng cấp và gỡ cài đặt

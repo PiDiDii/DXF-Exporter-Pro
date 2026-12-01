@@ -11,16 +11,17 @@ UI/Forms/   Giao diện Convert, DXF, BOM, Settings, preview và progress
 Commands/   Lệnh Ribbon theo ngữ cảnh Assembly/Part
 Settings/   Cài đặt JSON, profile dự án/khách hàng và cấu hình BOM
 Tests/      Kiểm tra cấu trúc DXF, cài đặt và BOM không cần Inventor
-Examples/   Công cụ C# đổi Part Number/Browser Name và rule iLogic K-Factor
+Examples/   Công cụ C# đổi Part Number/Browser Name và các rule iLogic cho Assembly
 ```
 
 ## Chức năng
 
-- Ribbon cho Convert STEP (Assembly), Xuất DXF và Xuất BOM (Part/Assembly); thêm Đổi hệ số K bằng iLogic, Đổi Part Number/Browser Name (Assembly) và Xuất STEP cho Assembly/Part.
-- Công cụ C# cho xem trước, đánh số theo phân cấp và chọn đổi Browser Name occurrence hoặc iProperty Part Number; không đổi tên file và không tự lưu tài liệu. Lệnh Đổi hệ số K vẫn chạy rule iLogic được đóng gói cạnh DLL và mặc định tự lưu từng part theo tùy chọn trong form.
-- Dashboard Preview có màn hình Part Number/Browser Name với dữ liệu mẫu, không kết nối Inventor và không thực hiện thay đổi; form khôi phục số lượng, sơ đồ mã, tùy chọn thư viện, trạng thái/bỏ qua và log/sao lưu CSV. Không có phần xem 3D.
+- Ribbon Assembly được chia thành hai panel: “Tiền xử lý” (Convert STEP, Sửa Iproperty, Kiểm tra đồng tâm lỗ, Đổi hệ số K) và “Xử lý” (Xuất DXF, Xuất BOM, Xuất STEP). Ribbon Part chỉ giữ panel “Xử lý”.
+- Đã bỏ lệnh Đổi Part Number/Browser Name riêng. “Sửa Iproperty” và “Kiểm tra đồng tâm lỗ” được tích hợp trực tiếp trong DLL C#, không chạy rule iLogic ngoài.
+- “Đổi hệ số K” vẫn là rule iLogic được đóng gói riêng vì không thuộc hai chức năng C# đã tích hợp.
 - Convert STEP sang Sheet Metal, xác định độ dày, tùy chọn gán A-Side vào mặt trong, tạo Flat Pattern; có lọc tên, hai chế độ Thickness, bỏ qua Flat Pattern sẵn có, tolerance, log và hủy tiến trình.
-- Xuất DXF từ Flat Pattern, kiểm tra trước khi xuất, preview và chọn từng part; nút Cài đặt nằm ngay cửa sổ xuất đầu tiên. Cấu hình layer, bend marks, TEXT, overwrite/skip, FastMode, dọn DXF của part suppressed và bật/tắt file báo cáo `.txt` sau xuất với thư mục lưu riêng.
+- Xuất DXF từ Flat Pattern, kiểm tra trước khi xuất, preview và chọn từng part; có tùy chọn ghép nhiều DXF thành `Merged_DXF.dxf` với khoảng cách sheet và bố cục ngang/dọc/lưới. Bố cục kết hợp sắp theo vật liệu A–Z, độ dày số học và số lượng tăng dần; mỗi hàng bắt đầu một nhóm vật liệu + độ dày, có nhãn độ dày/vật liệu ở đầu hàng cách chi tiết đầu tiên 700 mm, cỡ chữ 35 và cách dòng 100 mm. Có tùy chọn chèn `Part Number - số lượng` ở tâm từng part; khi bật chỉ giữ hai nhãn độ dày/vật liệu ở đầu hàng và không chèn 4 dòng TEXT thông tin ở dưới part. Bảng layer được ghép từ các DXF nguồn; có thể chọn riêng màu ACI cho từng layer trước khi xuất, trong đó giữ màu đã chọn cho cả DXF gộp. Xung đột định nghĩa layer cùng tên giữ cấu hình gặp trước và được cảnh báo. Nút Cài đặt nằm ngay cửa sổ xuất đầu tiên. Cấu hình layer, bend marks, TEXT, overwrite/skip, FastMode, dọn DXF của part suppressed và bật/tắt file báo cáo `.txt` sau xuất với thư mục lưu riêng.
+- Xuất DXF từ Flat Pattern, kiểm tra trước khi xuất, preview và chọn từng part; có tùy chọn ghép nhiều DXF thành file mang tên Assembly/Part hiện hành và hậu tố ` - Merged_DXF.dxf`. Khi gộp, DXF lẻ vẫn được xuất mặc định; có thể bật “Xóa DXF lẻ sau khi gộp xong”. Bố cục kết hợp sắp theo vật liệu A–Z, độ dày số học và số lượng tăng dần; mỗi hàng bắt đầu một nhóm vật liệu + độ dày, có nhãn độ dày/vật liệu ở đầu hàng cách chi tiết đầu tiên 700 mm, cỡ chữ 35 và cách dòng 100 mm. Có tùy chọn chèn `Part Number - số lượng` ở tâm từng part, với cỡ chữ tự tính theo chiều rộng/chiều cao từng sheet và tối đa 17.5; khi bật chỉ giữ hai nhãn độ dày/vật liệu ở đầu hàng và không chèn 4 dòng TEXT thông tin ở dưới part. Bảng layer được ghép từ các DXF nguồn; có thể chọn riêng màu ACI cho từng layer trước khi xuất, trong đó giữ màu đã chọn cho cả DXF gộp. Xung đột định nghĩa layer cùng tên giữ cấu hình gặp trước và được cảnh báo. Nút Cài đặt nằm ngay cửa sổ xuất đầu tiên. Cấu hình layer, bend marks, TEXT, overwrite/skip, FastMode, dọn DXF của part suppressed và bật/tắt file báo cáo `.txt` sau xuất với thư mục lưu riêng.
 - Tùy chọn layer `IV_MARK_SURFACE` (mặc định tắt); khi tắt Tool Center, cả tên `IV_TOOL_CENTER` và biến thể `IV_Tool_center` đều được đưa vào danh sách ẩn.
 - Xuất BOM sau DXF là tùy chọn, mặc định tắt. Lệnh Xuất DXF không cập nhật Description/Thickness và không lưu part nguồn.
 - Xuất BOM vào bản sao workbook `.xlsx` mẫu bằng ClosedXML, không cần Microsoft Excel; có xem trước danh sách Part Number/vật liệu/số lượng/kích thước trước khi xuất, tiến trình/hủy, định dạng kích thước `dài x rộng x độ dày` với dấu phẩy thập phân, và tùy chọn ghi Ngày (`dd/MM/yyyy`) cùng Tên dự án vào các ô tiêu đề đã cấu hình. Tên dự án lấy từ tên file tài liệu, không gồm phần mở rộng.
@@ -29,10 +30,10 @@ Examples/   Công cụ C# đổi Part Number/Browser Name và rule iLogic K-Fact
 
 ## Trạng thái kiểm thử
 
-- Build add-in, build UI Preview, bộ validation DXF/BOM và build MSI đã chạy thành công sau các thay đổi hiện tại, đều 0 cảnh báo/0 lỗi. Các kết quả này không thay thế kiểm thử host Inventor hoặc kiểm tra cài đặt.
-- Lệnh iLogic K-Factor và công cụ C# Part Number/Browser Name đã build thành công. Bộ validation DXF/BOM đã chạy qua. Chưa chạy các lệnh trong Inventor 2027.
+- Build add-in và UI Preview thành công, 0 cảnh báo/0 lỗi; bộ validation DXF/BOM đã chạy qua, gồm sắp xếp, nhãn đầu hàng 700/35/100, nhãn tâm Part Number/số lượng và ghi màu layer.
+- Hai rule iLogic mới được đóng gói trong MSI; build C# không biên dịch nội dung rule. Chưa chạy các lệnh trong Inventor 2027.
 - Người dùng xác nhận phiên bản trước đã được nạp và chạy thử thành công trong Inventor 2027. Nhóm thay đổi DXF/BOM/Convert STEP hiện tại vẫn cần kiểm tra thủ công trên Inventor 2027.
-- MSI của mã nguồn hiện tại đã được tạo thành công. WiX cấu hình không nâng cấp cùng phiên bản; ICE91 được suppress có chủ đích cho gói cài per-user. Chưa thực hiện cài/nâng cấp/gỡ MSI trên máy thử sạch trong lần xác minh này.
+- MSI `1.0.14` của mã nguồn hiện tại đã được tạo thành công. WiX cấu hình không nâng cấp cùng phiên bản; ICE91 được suppress có chủ đích cho gói cài per-user. Hai rule iLogic cũ cho đồng tâm lỗ và iProperty đã được loại khỏi payload; chức năng tương ứng chạy trực tiếp trong DLL C#. Chưa thực hiện cài/nâng cấp/gỡ MSI trên máy thử sạch trong lần xác minh này.
 - Cài đặt JSON đã qua kiểm tra tự động; cần xác nhận thêm việc đọc/ghi cấu hình khi nạp add-in trong Inventor sau thay đổi này.
 - Việc chọn part theo Selection Set hiện hành và tự cập nhật metadata khi người dùng lưu part chưa được triển khai.
 
@@ -67,7 +68,7 @@ Nếu Inventor được cài ở đường dẫn khác:
 .\build-installer.ps1 -InventorBinPath "D:\Apps\Autodesk\Inventor 2027\Bin"
 ```
 
-Script build add-in, gom dependency và tạo MSI per-user tại `dist\InventorDxfExporter-Setup.msi`. Các file trung gian được tạo trong thư mục tạm và tự dọn sau khi build. Phiên bản mặc định hiện tại là `1.0.2`, cao hơn MSI `1.0.1` trước đó để cho phép nâng cấp. WiX không nâng cấp MSI nếu `ProductVersion` bằng phiên bản đang cài; mỗi bản sau phải tăng phiên bản, ví dụ `.\build-installer.ps1 -ProductVersion "1.0.3"`. Đóng hẳn Inventor trước khi cài, sau khi cài xong mở lại để add-in được nạp từ DLL mới. Cài MSI bằng cách mở file hoặc chạy:
+Script build add-in, gom dependency và tạo MSI per-user tại `dist\InventorDxfExporter-Setup.msi`. Các file trung gian được tạo trong thư mục tạm và tự dọn sau khi build. Phiên bản mặc định hiện là `1.0.14`; phải cao hơn phiên bản đang cài để Windows Installer nâng cấp thay vì giữ hoặc cài song song cùng một phiên bản. Tăng `ProductVersion` cho từng bản phát hành tiếp theo, ví dụ `.\build-installer.ps1 -ProductVersion "1.0.15"`. Script xác nhận rule iLogic đổi hệ số K vẫn được đưa vào payload; hai rule cũ được loại khỏi payload. Đóng hẳn Inventor trước khi cài, sau khi cài xong mở lại để add-in được nạp từ DLL mới. Cài MSI bằng cách mở file hoặc chạy:
 
 ```powershell
 msiexec.exe /i .\dist\InventorDxfExporter-Setup.msi

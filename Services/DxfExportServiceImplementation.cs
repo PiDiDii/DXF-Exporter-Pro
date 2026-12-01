@@ -6,6 +6,7 @@ using InventorDxfExporter.Core;
 using IOEnvironment = System.Environment;
 using IOFile = System.IO.File;
 using IOPath = System.IO.Path;
+using IODirectory = System.IO.Directory;
 
 namespace InventorDxfExporter.Services;
 
@@ -69,6 +70,13 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         bool oldScreen = true, oldSilent = false, fastApplied = false;
         int exported = 0, skippedExisting = 0, bendCount = 0, deletedSuppressed = 0;
         string reportPath = string.Empty;
+        var mergedInputs = new List<string>();
+        var mergedLayoutGroups = new List<string>();
+        var mergedCenterLabels = new List<string>();
+        var mergedRowLabels = new List<string>();
+        var layerWarnings = new List<string>();
+        var mergedOutputPath = IOPath.Combine(settings.OutputRoot, BuildMergedOutputName(document));
+        var individualDxfPaths = new List<string>();
 
         try
         {
@@ -89,19 +97,52 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                 return new OperationResult(0, skipped.Count, errors.Count, string.Empty,
                     skipped.Concat(errors).Append("Không tìm thấy part Sheet Metal hợp lệ trong phạm vi đã chọn.").ToArray());
             if (string.IsNullOrWhiteSpace(settings.OutputRoot)) throw new InvalidOperationException("Chưa chọn thư mục xuất.");
+            var exportWorks = items.Values.ToArray();
+            if (settings.MergeDxfFiles)
+            {
+                var sortedItems = DxfMergeLayout.SortItems(exportWorks.Select(work => work.Item));
+                exportWorks = sortedItems.Select(item => items[item.DocumentPath]).ToArray();
+            }
+            var mergeBlocked = false;
+            if (settings.MergeDxfFiles)
+            {
+                Directory.CreateDirectory(settings.OutputRoot);
+                if (IOFile.Exists(mergedOutputPath))
+                {
+                    if (settings.OverwriteMode == "Bỏ qua file đã có")
+                    {
+                        skippedExisting++;
+                        mergeBlocked = true;
+                        outputLines.AppendLine("BỎ QUA FILE ĐÃ CÓ: " + mergedOutputPath);
+                    }
+                    else if (settings.OverwriteMode == "Hỏi từng file")
+                    {
+                        var answer = System.Windows.Forms.MessageBox.Show("File đã tồn tại:" + IOEnvironment.NewLine + mergedOutputPath + IOEnvironment.NewLine + "Ghi đè?", "Xác nhận", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question);
+                        if (answer != System.Windows.Forms.DialogResult.Yes)
+                        {
+                            skippedExisting++;
+                            mergeBlocked = true;
+                        }
+                    }
+                }
+            }
 
             int index = 0;
-            foreach (var work in items.Values.ToArray())
+            foreach (var work in exportWorks)
             {
                 monitor.CancellationToken.ThrowIfCancellationRequested();
+                if (mergeBlocked) break;
                 var item = work.Item; index++;
                 monitor.Report(new OperationProgress(index - 1, items.Count, item.DetailName, "Đang xuất DXF"));
                 try
                 {
                     string folder = IOPath.Combine(settings.OutputRoot, FileNameBuilder.CleanName(item.Material), FileNameBuilder.CleanName(item.Thickness));
                     Directory.CreateDirectory(folder);
-                    string path = IOPath.Combine(folder, FileNameBuilder.BuildFileName(item.Thickness, item.Quantity, item.Material, item.PartNumber ?? item.DetailName));
-                    if (IOFile.Exists(path))
+                    var individualDxfPath = IOPath.Combine(folder, FileNameBuilder.BuildFileName(item.Thickness, item.Quantity, item.Material, item.PartNumber ?? item.DetailName));
+                    string path = settings.MergeDxfFiles
+                        ? individualDxfPath
+                        : individualDxfPath;
+                    if (!settings.MergeDxfFiles && IOFile.Exists(path))
                     {
                         if (settings.OverwriteMode == "Bỏ qua file đã có") { skippedExisting++; outputLines.AppendLine("BỎ QUA FILE ĐÃ CÓ: " + path); continue; }
                         if (settings.OverwriteMode == "Hỏi từng file")
@@ -111,6 +152,9 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                         }
                     }
                     var temporaryDxfPath = path + ".tmp_" + Guid.NewGuid().ToString("N") + ".dxf";
+                    var postProcessedDxfPath = settings.MergeDxfFiles
+                        ? IOPath.Combine(settings.OutputRoot, ".dxf_merge_" + Guid.NewGuid().ToString("N") + ".dxf")
+                        : path;
                     try
                     {
                         dxfTimer.Start();
@@ -132,11 +176,27 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                         postTimer.Start();
                         try
                         {
+                            var centerLabelMode = settings.MergeDxfFiles
+                                && settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
+                                && settings.CenterQuantityPartNumber;
                             var options = new DxfProcessOptions(BuildDxfOptions(settings), settings.BendMode, settings.BendUpLen, settings.BendUpInset,
-                                settings.BendDownLen, settings.BendDownInset, settings.AddInfoText, settings.TextAlignment,
+                                settings.BendDownLen, settings.BendDownInset,
+                                !centerLabelMode && settings.AddInfoText && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true), settings.TextAlignment,
                                 settings.TextHeight, settings.TextLineGap, settings.TextYOffset,
-                                DxfLayerOptionsBuilder.GetInvisibleLayers(settings));
-                            bendCount += _processor.Process(temporaryDxfPath, path, options, item).BendLinesProcessed;
+                                DxfLayerOptionsBuilder.GetInvisibleLayers(settings), settings.LayerColorSettings);
+                            bendCount += _processor.Process(temporaryDxfPath, postProcessedDxfPath, options, item).BendLinesProcessed;
+                            if (settings.MergeDxfFiles)
+                            {
+                                if (CopyIndividualDxf(postProcessedDxfPath, individualDxfPath, settings))
+                                    individualDxfPaths.Add(individualDxfPath);
+                                mergedInputs.Add(postProcessedDxfPath);
+                                mergedLayoutGroups.Add(DxfMergeLayout.CreateLayoutGroupKey(item));
+                                if (settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
+                                    && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true))
+                                    mergedRowLabels.Add(DxfMergeLayout.CreateRowLabel(item));
+                                if (centerLabelMode)
+                                    mergedCenterLabels.Add(DxfMergeLayout.CreateCenterLabel(item));
+                            }
                         }
                         finally { postTimer.Stop(); }
                         exported++;
@@ -151,6 +211,66 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                 }
                 catch (Exception ex) { errors.Add(item.DetailName + ": " + ex.Message); }
                 monitor.Report(new OperationProgress(index, items.Count, item.DetailName, "Đang xuất DXF"));
+            }
+
+            if (settings.MergeDxfFiles && mergedInputs.Count > 0 && !mergeBlocked)
+            {
+                postTimer.Start();
+                try
+                {
+                    var mergeWarnings = _processor.Merge(
+                        mergedInputs,
+                        mergedOutputPath,
+                        settings.DxfMergeSpacing,
+                        settings.DxfMergeOrientation,
+                        settings.DxfMergeSheetsPerRow,
+                        settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
+                            ? mergedLayoutGroups
+                            : null,
+                        settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
+                            && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true)
+                                ? mergedRowLabels
+                                : null,
+                        settings.LayerColorSettings,
+                        settings.MergeDxfFiles
+                            && settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
+                            && settings.CenterQuantityPartNumber
+                                ? mergedCenterLabels
+                                : null);
+                    outputLines.AppendLine("OK (GỘP): " + mergedOutputPath);
+                    foreach (var warning in mergeWarnings)
+                    {
+                        layerWarnings.Add(warning);
+                        outputLines.AppendLine("CẢNH BÁO GHÉP LAYER: " + warning);
+                    }
+                    if (settings.DeleteIndividualDxfAfterMerge)
+                    {
+                        foreach (var individualDxfPath in individualDxfPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+                        {
+                            try
+                            {
+                                if (IOFile.Exists(individualDxfPath))
+                                    IOFile.Delete(individualDxfPath);
+                            }
+                            catch (Exception ex)
+                            {
+                                errors.Add("Xóa DXF lẻ: " + individualDxfPath + ": " + ex.Message);
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Add("Gộp DXF: " + ex.Message);
+                }
+                finally
+                {
+                    postTimer.Stop();
+                    foreach (var mergedInput in mergedInputs)
+                    {
+                        if (IOFile.Exists(mergedInput)) IOFile.Delete(mergedInput);
+                    }
+                }
             }
 
             monitor.CancellationToken.ThrowIfCancellationRequested();
@@ -191,6 +311,14 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                 report.AppendLine("Thời gian (giây): Tổng " + Seconds(totalTimer) + " | Xuất DXF (Unfold+DataIO) " + Seconds(dxfTimer) +
                     " | Xử lý file DXF " + Seconds(postTimer) + " | BOM " + Seconds(bomTimer));
                 report.AppendLine("Part duy nhất: " + items.Count); report.AppendLine("Đã xuất: " + exported); report.AppendLine("Bỏ qua file đã có: " + skippedExisting);
+                if (settings.MergeDxfFiles)
+                {
+                    report.AppendLine("Chế độ gộp: Có");
+                    report.AppendLine("File gộp: " + mergedOutputPath);
+                    report.AppendLine("Khoảng cách sheet (mm): " + settings.DxfMergeSpacing.ToString("0.###", CultureInfo.InvariantCulture));
+                    report.AppendLine("Hướng sắp xếp: " + settings.DxfMergeOrientation);
+                    report.AppendLine("Số sheet tối đa mỗi hàng ngang: " + settings.DxfMergeSheetsPerRow);
+                }
                 report.AppendLine("Bỏ qua khi duyệt: " + skipped.Count); if (settings.BendMode == "Chỉ đánh dấu 2 đầu") report.AppendLine("Đường chấn đã đánh dấu: " + bendCount);
                 report.AppendLine("Lỗi: " + errors.Count); report.AppendLine("File suppressed đã xóa: " + deletedSuppressed);
                 if (!string.IsNullOrEmpty(bomPath)) report.AppendLine("BOM: " + bomPath);
@@ -212,6 +340,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
             };
             if (!string.IsNullOrWhiteSpace(reportPath))
                 messages.Add("Báo cáo: " + reportPath);
+            messages.AddRange(layerWarnings.Select(warning => "Cảnh báo ghép layer: " + warning));
             messages.AddRange(errors);
             return new OperationResult(exported, skipped.Count + skippedExisting, errors.Count, reportPath, messages);
         }
@@ -219,12 +348,16 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         {
             totalTimer.Stop();
             return new OperationResult(exported, skipped.Count + skippedExisting, errors.Count, reportPath,
-                new[] { "Đã hủy theo yêu cầu. Các file đã xuất trước thời điểm hủy được giữ nguyên.", "Đã hoàn tất: " + exported }.Concat(errors).ToArray());
+                new[] { "Đã hủy theo yêu cầu. Các file đã xuất trước thời điểm hủy được giữ nguyên.", "Đã hoàn tất: " + exported }
+                    .Concat(layerWarnings.Select(warning => "Cảnh báo ghép layer: " + warning))
+                    .Concat(errors).ToArray());
         }
         catch (Exception ex)
         {
             return new OperationResult(exported, skipped.Count + skippedExisting, errors.Count + 1, reportPath,
-                new[] { "Lỗi tổng quát: " + ex.Message }.Concat(errors).ToArray());
+                new[] { "Lỗi tổng quát: " + ex.Message }
+                    .Concat(layerWarnings.Select(warning => "Cảnh báo ghép layer: " + warning))
+                    .Concat(errors).ToArray());
         }
         finally
         {
@@ -412,6 +545,36 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
     }
 
     private static string BuildDxfOptions(ExportSettings settings) => DxfLayerOptionsBuilder.Build(settings);
+    private static string BuildMergedOutputName(Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return DxfMergeLayout.CreateMergedOutputName(document.FullFileName);
+    }
+    private static bool CopyIndividualDxf(string postProcessedDxfPath, string individualDxfPath, ExportSettings settings)
+    {
+        if (!IOFile.Exists(postProcessedDxfPath))
+            throw new FileNotFoundException("Không tìm thấy DXF lẻ đã xử lý.", postProcessedDxfPath);
+        var folder = IOPath.GetDirectoryName(individualDxfPath);
+        if (!string.IsNullOrWhiteSpace(folder))
+            IODirectory.CreateDirectory(folder);
+        if (IOFile.Exists(individualDxfPath))
+        {
+            if (settings.OverwriteMode == "Bỏ qua file đã có")
+                return false;
+            if (settings.OverwriteMode == "Hỏi từng file")
+            {
+                var answer = System.Windows.Forms.MessageBox.Show(
+                    "File DXF lẻ đã tồn tại:" + IOEnvironment.NewLine + individualDxfPath + IOEnvironment.NewLine + "Ghi đè?",
+                    "Xác nhận",
+                    System.Windows.Forms.MessageBoxButtons.YesNo,
+                    System.Windows.Forms.MessageBoxIcon.Question);
+                if (answer != System.Windows.Forms.DialogResult.Yes)
+                    return false;
+            }
+        }
+        IOFile.Copy(postProcessedDxfPath, individualDxfPath, true);
+        return true;
+    }
     private static string Seconds(Stopwatch timer) => (timer.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture);
     private sealed record WorkItem(ExportItem Item, PartDocument Document);
 }

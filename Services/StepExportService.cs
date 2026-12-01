@@ -3,6 +3,8 @@ using InventorDxfExporter.Core;
 using System.Security.Cryptography;
 using System.Text;
 using InventorApplication = Inventor.Application;
+using File = System.IO.File;
+using Path = System.IO.Path;
 
 namespace InventorDxfExporter.Services;
 
@@ -39,35 +41,41 @@ public sealed class StepExportService
         Dictionary<string, StepPartItem> items, StepCollectResult result,
         IReadOnlyCollection<string> libraryPaths)
     {
-        var enumerator = occurrences.GetEnumerator();
-        while (enumerator.MoveNext())
+        for (var index = 1; index <= occurrences.Count; index++)
+            WalkOccurrence(occurrences[index], items, result, libraryPaths);
+    }
+
+    private void WalkOccurrences(ComponentOccurrencesEnumerator occurrences,
+        Dictionary<string, StepPartItem> items, StepCollectResult result,
+        IReadOnlyCollection<string> libraryPaths)
+    {
+        for (var index = 1; index <= occurrences.Count; index++)
+            WalkOccurrence(occurrences[index], items, result, libraryPaths);
+    }
+
+    private void WalkOccurrence(ComponentOccurrence occurrence,
+        Dictionary<string, StepPartItem> items, StepCollectResult result,
+        IReadOnlyCollection<string> libraryPaths)
+    {
+        try
         {
-            var occurrence = enumerator.Current as ComponentOccurrence;
-            if (occurrence is null)
-                continue;
+            if (occurrence.Suppressed || occurrence.Definition is VirtualComponentDefinition)
+                return;
 
-            try
+            if (occurrence.DefinitionDocumentType == DocumentTypeEnum.kAssemblyDocumentObject)
             {
-                if (occurrence.Suppressed)
-                    continue;
-                if (occurrence.Definition is VirtualComponentDefinition)
-                    continue;
-
-                if (occurrence.DefinitionDocumentType == DocumentTypeEnum.kAssemblyDocumentObject)
-                {
-                    WalkOccurrences(occurrence.SubOccurrences, items, result, libraryPaths);
-                }
-                else if (occurrence.DefinitionDocumentType == DocumentTypeEnum.kPartDocumentObject)
-                {
-                    var part = occurrence.Definition.Document as PartDocument;
-                    if (part is not null)
-                        AddPart(part, occurrence, true, items, result, libraryPaths);
-                }
+                WalkOccurrences(occurrence.SubOccurrences, items, result, libraryPaths);
             }
-            catch (Exception ex)
+            else if (occurrence.DefinitionDocumentType == DocumentTypeEnum.kPartDocumentObject)
             {
-                result.Warnings.Add($"{occurrence.Name}: {ex.Message}");
+                var partDocument = occurrence.Definition.Document;
+                if (partDocument is PartDocument)
+                    AddPart((Document)partDocument, occurrence, true, items, result, libraryPaths);
             }
+        }
+        catch (Exception ex)
+        {
+            result.Warnings.Add($"{occurrence.Name}: {ex.Message}");
         }
     }
 
@@ -313,7 +321,7 @@ public sealed class StepExportService
 
     private TranslatorAddIn GetStepTranslator()
     {
-        var addIn = _application.ApplicationAddIns.ItemById(StepTranslatorId);
+        var addIn = _application.ApplicationAddIns.ItemById[StepTranslatorId];
         if (addIn is null)
             throw new InvalidOperationException("Không tìm thấy STEP Translator của Inventor.");
         if (!addIn.Activated)
@@ -327,7 +335,7 @@ public sealed class StepExportService
         context.Type = IOMechanismEnum.kFileBrowseIOMechanism;
 
         var options = _application.TransientObjects.CreateNameValueMap();
-        translator.HasSaveCopyAsOptions(document, context, options);
+        _ = translator.HasSaveCopyAsOptions[document, context, options];
         options.Value["ApplicationProtocolType"] = Ap214Automotive;
 
         var medium = _application.TransientObjects.CreateDataMedium();
@@ -361,8 +369,7 @@ public sealed class StepExportService
     {
         var homeDocument = _application.ActiveDocument;
         var openedForPreview = false;
-        View? view = null;
-        Window? window = null;
+        Inventor.View? view = null;
 
         try
         {
@@ -377,18 +384,17 @@ public sealed class StepExportService
             }
 
             view = _application.ActiveView;
-            window = view?.Parent;
             var camera = view!.Camera;
             camera.ViewOrientationType = ViewOrientationTypeEnum.kIsoTopRightViewOrientation;
             camera.Apply();
             view.Fit();
             var color = _application.TransientObjects.CreateColor(255, 255, 255);
-            view.SaveAsBitmap(previewPath, 900, 640, color, color);
+            camera.SaveAsBitmap(previewPath, 900, 640, color, color);
         }
         finally
         {
             if (openedForPreview)
-                window?.Close();
+                document.Close(true);
             if (homeDocument is not null)
                 homeDocument.Activate();
         }

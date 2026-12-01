@@ -17,7 +17,8 @@ public static class DxfLayerOptionsBuilder
         new("UnconsumedSketchesLayer", "IV_UNCONSUMED_SKETCHES", "Sketch chưa dùng đến", false),
         new("TangentRollLinesLayer", "IV_ROLL_TANGENT", "Tiếp tuyến đường cán", false),
         new("RollLinesLayer", "IV_ROLL", "Đường cán (roll line)", false),
-        new(null, "IV_MARK_SURFACE", "Đánh dấu bề mặt", false)
+        new(null, "IV_MARK_SURFACE", "Đánh dấu bề mặt", false),
+        new(null, "DXF_INFO", "Nhãn vật tư và TEXT thông tin", true)
     });
 
     public static string Build(ExportSettings settings)
@@ -54,12 +55,48 @@ public static class DxfLayerOptionsBuilder
         return hiddenLayers;
     }
 
-    private static bool IsLayerEnabled(ExportSettings settings, string name, bool defaultValue)
+    public static bool IsLayerEnabled(ExportSettings settings, string name, bool defaultValue)
     {
+        ArgumentNullException.ThrowIfNull(settings);
         if (!settings.LayerSettings.TryGetValue(name, out var value))
             return defaultValue;
 
         return bool.TryParse(value, out var enabled) && enabled;
+    }
+
+    public static int? GetLayerColor(ExportSettings settings, string name)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!settings.LayerColorSettings.TryGetValue(name, out var value))
+            return null;
+        if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var colorIndex)
+            || colorIndex is < 1 or > 255)
+            throw new InvalidDataException($"Màu ACI của layer '{name}' phải là số nguyên từ 1 đến 255.");
+        return colorIndex;
+    }
+
+    public static string FormatColorChoice(int? colorIndex)
+    {
+        if (colorIndex is null)
+            return "Mặc định";
+        if (colorIndex is < 1 or > 255)
+            throw new ArgumentOutOfRangeException(nameof(colorIndex), "Màu ACI phải nằm trong khoảng 1 đến 255.");
+        var colorName = colorIndex.Value switch
+        {
+            1 => "Đỏ",
+            2 => "Vàng",
+            3 => "Xanh lá",
+            4 => "Xanh lơ",
+            5 => "Xanh dương",
+            6 => "Tím",
+            7 => "Trắng/Đen",
+            8 => "Xám đậm",
+            9 => "Xám nhạt",
+            _ => "ACI"
+        };
+        return colorIndex <= 9
+            ? $"{colorIndex} - {colorName}"
+            : $"{colorIndex} - ACI";
     }
 }
 

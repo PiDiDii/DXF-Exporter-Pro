@@ -9,11 +9,17 @@ public sealed class ExportSettings
     public bool FastMode { get; set; } = true;
     public bool CleanupSuppressed { get; set; }
     public bool ExportBomAfterDxf { get; set; }
+    public bool MergeDxfFiles { get; set; }
+    public double DxfMergeSpacing { get; set; } = 300;
+    public string DxfMergeOrientation { get; set; } = "Kết hợp ngang + dọc";
+    public int DxfMergeSheetsPerRow { get; set; } = 20;
     public bool AddInfoText { get; set; }
     public string TextAlignment { get; set; } = "Căn giữa";
     public double TextHeight { get; set; } = 10;
     public double TextLineGap { get; set; } = 15;
     public double TextYOffset { get; set; } = -250;
+    public bool CenterQuantityPartNumber { get; set; }
+    public bool DeleteIndividualDxfAfterMerge { get; set; }
     public string BendMode { get; set; } = "Giữ nguyên đường dài";
     public double BendUpLen { get; set; } = 10;
     public double BendUpInset { get; set; } = 3;
@@ -29,6 +35,7 @@ public sealed class ExportSettings
     public bool WriteDxfReport { get; set; } = true;
     public string DxfReportFolder { get; set; } = string.Empty;
     public Dictionary<string, string> LayerSettings { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> LayerColorSettings { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed record LayerRow(string Name, bool Enabled);

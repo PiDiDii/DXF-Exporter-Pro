@@ -10,6 +10,8 @@
     <PackageReference Include="ClosedXML" Version="0.104.2" />
     <Compile Include="..\..\Core\BomDimensionFormatter.cs" Link="BomDimensionFormatter.cs" />
     <Compile Include="..\..\Core\DxfProcessor.cs" Link="DxfProcessor.cs" />
+    <Compile Include="..\..\Core\AciColorPalette.cs" Link="AciColorPalette.cs" />
+    <Compile Include="..\..\Core\DxfMergeLayout.cs" Link="DxfMergeLayout.cs" />
     <Compile Include="..\..\Core\OperationProgress.cs" Link="OperationProgress.cs" />
     <Compile Include="..\..\Core\FileNameBuilder.cs" Link="FileNameBuilder.cs" />
     <Compile Include="..\..\Core\ExportModels.cs" Link="ExportModels.cs" />

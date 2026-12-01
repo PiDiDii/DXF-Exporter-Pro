@@ -5,8 +5,28 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
+    <InventorBinPath Condition="'$(InventorBinPath)' == ''">C:\Program Files\Autodesk\Inventor 2027\Bin</InventorBinPath>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\InventorDxfExporter.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The preview instantiates forms from the add-in assembly. Keep the Inventor
+         interop beside this standalone UI preview; no Inventor COM server is activated. -->
+    <Reference Include="Autodesk.Inventor.Interop">
+      <HintPath>$(InventorBinPath)\Autodesk.Inventor.Interop.dll</HintPath>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="stdole">
+      <HintPath>$(InventorBinPath)\stdole.dll</HintPath>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Autodesk.iLogic.Interfaces">
+      <HintPath>$(InventorBinPath)\Autodesk.iLogic.Interfaces.dll</HintPath>
+      <EmbedInteropTypes>false</EmbedInteropTypes>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 </Project>

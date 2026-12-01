@@ -51,6 +51,22 @@ var visibleToolCenterOptions = DxfLayerOptionsBuilder.Build(toolCenterEnabled);
 Require(!visibleToolCenterOptions.Contains("InvisibleLayers=IV_TOOL_CENTER", StringComparison.Ordinal)
     && !visibleToolCenterOptions.Contains("IV_Tool_center", StringComparison.Ordinal),
     "An enabled tool-center layer was incorrectly hidden.");
+Require(AciColorPalette.GetPreviewColor(1) == System.Drawing.Color.FromArgb(255, 0, 0)
+    && AciColorPalette.GetPreviewColor(2) == System.Drawing.Color.FromArgb(255, 255, 0)
+    && AciColorPalette.GetPreviewColor(3) == System.Drawing.Color.FromArgb(0, 255, 0)
+    && AciColorPalette.GetPreviewColor(7) == System.Drawing.Color.White,
+    "The ACI color palette primary swatches are incorrect.");
+Require(Enumerable.Range(1, 255).All(colorIndex =>
+        AciColorPalette.GetPreviewColor(colorIndex).A == 255),
+    "One or more ACI palette indices did not produce an opaque color swatch.");
+try
+{
+    AciColorPalette.GetPreviewColor(256);
+    throw new InvalidOperationException("ACI palette indices above 255 should be rejected.");
+}
+catch (ArgumentOutOfRangeException)
+{
+}
 Require(BomDimensionFormatter.Format(239.47, 105, "T1.5") == "239,47 x 105 x 1,5",
     "BOM dimensions must include thickness, omit units, and use decimal commas.");
 Require(BomDimensionFormatter.Format(239, 105, "T_Khong_Xac_Dinh") == "239 x 105 x Chưa xác định",
@@ -64,12 +80,69 @@ Require(UiNumberParser.ParseDecimal("2.5", vietnameseCulture) == 2.5M,
     "Invariant decimal-point input was not accepted under vi-VN.");
 var callerSettings = new ExportSettings { OutputRoot = "original" };
 callerSettings.LayerSettings["IV_TOOL_CENTER"] = "False";
+callerSettings.LayerColorSettings["IV_MARK_SURFACE"] = "3";
+callerSettings.MergeDxfFiles = true;
+callerSettings.DxfMergeSpacing = 300;
+callerSettings.DxfMergeOrientation = "Kết hợp ngang + dọc";
+callerSettings.DxfMergeSheetsPerRow = 2;
+callerSettings.CenterQuantityPartNumber = true;
+callerSettings.DeleteIndividualDxfAfterMerge = true;
 var workingSettings = new ExportSettings();
 ExportSettingsSnapshot.From(callerSettings).Apply(workingSettings);
 workingSettings.OutputRoot = "draft";
 workingSettings.LayerSettings["IV_TOOL_CENTER"] = "True";
+workingSettings.LayerColorSettings["IV_MARK_SURFACE"] = "5";
 Require(callerSettings.OutputRoot == "original" && callerSettings.LayerSettings["IV_TOOL_CENTER"] == "False",
     "Editing an ExportSettings working copy changed the caller's settings.");
+Require(callerSettings.LayerColorSettings["IV_MARK_SURFACE"] == "3"
+    && workingSettings.LayerColorSettings["IV_MARK_SURFACE"] == "5",
+    "Editing an ExportSettings working copy changed the caller's layer colors.");
+Require(workingSettings.MergeDxfFiles && workingSettings.DxfMergeSpacing == 300
+    && workingSettings.DxfMergeOrientation == "Kết hợp ngang + dọc"
+    && workingSettings.DxfMergeSheetsPerRow == 2,
+    "DXF merge settings were not copied through ExportSettingsSnapshot.");
+Require(callerSettings.CenterQuantityPartNumber && workingSettings.CenterQuantityPartNumber,
+    "The center quantity/Part Number setting was not copied through ExportSettingsSnapshot.");
+Require(callerSettings.DeleteIndividualDxfAfterMerge && workingSettings.DeleteIndividualDxfAfterMerge,
+    "The delete-individual-DXF setting was not copied through ExportSettingsSnapshot.");
+var mergeSortItems = DxfMergeLayout.SortItems(new[]
+{
+    new ExportItem("zam-thin.ipt", "zam-thin", "ZAM", "T1.2", 1),
+    new ExportItem("ss400-thick.ipt", "ss400-thick", "SS400", "T2", 1),
+    new ExportItem("ss400-thin-high.ipt", "ss400-thin-high", "SS400", "T1.2", 5),
+    new ExportItem("ss400-thin-low.ipt", "ss400-thin-low", "SS400", "T1.2", 2),
+    new ExportItem("ss400-mid.ipt", "ss400-mid", "SS400", "T1.5", 1)
+});
+Require(mergeSortItems.Select(item => item.DocumentPath).SequenceEqual(new[]
+    {
+        "ss400-thin-low.ipt", "ss400-thin-high.ipt", "ss400-mid.ipt", "ss400-thick.ipt", "zam-thin.ipt"
+    }),
+    "Merged DXF items were not sorted by material, numeric thickness, then ascending quantity.");
+Require(DxfMergeLayout.CreateCenterLabel(mergeSortItems[0]) == "ss400-thin-low - 02",
+    "The center label must contain Part Number and quantity without SO LUONG/PART NUMBER prefixes.");
+Require(DxfProcessor.RowLabelGutterWidth == 700
+    && DxfProcessor.RowLabelTextHeight == 35
+    && DxfProcessor.RowLabelLineGap == 100,
+    "Combined row labels must use a 700 gutter, height 35, and 100 line gap.");
+Require(DxfMergeLayout.CreateMergedOutputName(@"C:\Assemblies\LV3.1.iam") == "LV3.1 - Merged_DXF.dxf",
+    "Merged DXF filename must use the Assembly stem and Merged_DXF suffix.");
+Require(DxfProcessor.CalculateCenterTextHeight(1000, 500, "LV50_117 - 12") == 35
+    || DxfProcessor.CalculateCenterTextHeight(1000, 500, "LV50_117 - 12") < 35,
+    "Center text height test is obsolete.");
+Require(DxfProcessor.CalculateCenterTextHeight(1000, 500, "LV50_117 - 12") <= DxfProcessor.CenterLabelMaxHeight
+    && DxfProcessor.CenterLabelMaxHeight == 17.5,
+    "Center text should be capped at half of the former 35 height.");
+var smallCenterHeight = DxfProcessor.CalculateCenterTextHeight(100, 50, "LV50_117 - 12");
+var largeCenterHeight = DxfProcessor.CalculateCenterTextHeight(1000, 500, "LV50_117 - 12");
+Require(smallCenterHeight < largeCenterHeight,
+    "Center text height must decrease for smaller parts.");
+var ss400ThinGroup = DxfMergeLayout.CreateLayoutGroupKey(mergeSortItems[0]);
+var ss400MidGroup = DxfMergeLayout.CreateLayoutGroupKey(mergeSortItems[2]);
+var zamThinGroup = DxfMergeLayout.CreateLayoutGroupKey(mergeSortItems[4]);
+Require(ss400ThinGroup != ss400MidGroup && ss400MidGroup != zamThinGroup,
+    "Different thicknesses or materials were assigned to the same combined-layout row group.");
+Require(DxfMergeLayout.CreateRowLabel(mergeSortItems[0]) == "DO DAY: 1.2\nVAT LIEU: SS400",
+    "The material row label did not include the expected thickness and material.");
 var previousCulture = CultureInfo.CurrentCulture;
 try
 {
@@ -95,10 +168,183 @@ var tempDirectory = Path.Combine(Path.GetTempPath(), "DxfProcessorValidation-" +
 Directory.CreateDirectory(tempDirectory);
 try
 {
+    var settingsRoundTripStore = new ExportSettingsStore(Path.Combine(tempDirectory, "export-settings.json"));
+    settingsRoundTripStore.Save(callerSettings);
+    var savedSettings = settingsRoundTripStore.Load();
+    Require(savedSettings.LayerColorSettings.TryGetValue("IV_MARK_SURFACE", out var savedColor)
+        && savedColor == "3",
+        "A selected layer color was not persisted in the export settings.");
+
     var input = Path.Combine(tempDirectory, "input.dxf");
     var output = Path.Combine(tempDirectory, "output.dxf");
     File.WriteAllLines(input, valid, DxfProcessor.DxfEncoding());
     File.WriteAllText(output, "previous output");
+
+    var mergeBounds = new[]
+    {
+        (MinX: 0.0, MinY: 0.0, MaxX: 100.0, MaxY: 50.0),
+        (MinX: 10.0, MinY: 20.0, MaxX: 160.0, MaxY: 70.0),
+        (MinX: 5.0, MinY: 5.0, MaxX: 55.0, MaxY: 45.0)
+    };
+    var horizontalOffsets = DxfProcessor.CalculateOffsets(mergeBounds, 300, "Hàng ngang (trái \u2192 phải)", 20);
+    Require(horizontalOffsets.Count == 3
+        && horizontalOffsets[0].X == 0
+        && horizontalOffsets[1].X == 400
+        && horizontalOffsets[2].X == 850,
+        "Horizontal DXF merge layout offsets are incorrect.");
+    var verticalOffsets = DxfProcessor.CalculateOffsets(mergeBounds, 300, "Hàng dọc (dưới \u2192 trên)", 20);
+    Require(verticalOffsets.Count == 3
+        && verticalOffsets[0].Y == 0
+        && verticalOffsets[1].Y == 350
+        && verticalOffsets[2].Y == 700,
+        "Vertical DXF merge layout offsets are incorrect.");
+    var gridOffsets = DxfProcessor.CalculateOffsets(mergeBounds, 300, "Kết hợp ngang + dọc", 2);
+    Require(gridOffsets.Count == 3
+        && gridOffsets[2].X == 0
+        && gridOffsets[2].Y == 350,
+        "Combined DXF merge layout offsets are incorrect.");
+    var groupedOffsets = DxfProcessor.CalculateOffsets(
+        mergeBounds,
+        300,
+        "Kết hợp ngang + dọc",
+        20,
+        new[] { ss400ThinGroup, ss400ThinGroup, ss400MidGroup });
+    Require(groupedOffsets[0].Y == 0
+        && groupedOffsets[1].Y == 0
+        && groupedOffsets[2].X == 0
+        && groupedOffsets[2].Y == 350,
+        "A different material was placed on an existing material row.");
+    var labeledOffsets = DxfProcessor.CalculateOffsets(
+        mergeBounds,
+        300,
+        "Kết hợp ngang + dọc",
+        20,
+        new[] { ss400ThinGroup, ss400ThinGroup, ss400MidGroup },
+        120);
+    Require(labeledOffsets[0].X == 120
+        && labeledOffsets[1].X == 520
+        && labeledOffsets[2].X == 120
+        && labeledOffsets[2].Y == 350,
+        "Row labels did not reserve space before each combined-layout row.");
+    var materialOffsets = DxfProcessor.CalculateOffsets(
+        mergeBounds,
+        300,
+        "Kết hợp ngang + dọc",
+        20,
+        new[] { "SS400\0T1.2", "SS400\0T1.2", "ZAM\0T1.2" });
+    Require(materialOffsets[0].Y == 0
+        && materialOffsets[1].Y == 0
+        && materialOffsets[2].X == 0
+        && materialOffsets[2].Y == 350,
+        "A new material did not start a new combined-layout row.");
+    var continuedGroupOffsets = DxfProcessor.CalculateOffsets(
+        mergeBounds,
+        300,
+        "Kết hợp ngang + dọc",
+        2,
+        new[] { "Steel", "Steel", "Steel" });
+    Require(continuedGroupOffsets[2].X == 0
+        && continuedGroupOffsets[2].Y == 350,
+        "A material group exceeding the row limit did not continue on a new row.");
+    var mergedInputA = Path.Combine(tempDirectory, "merge-a.dxf");
+    var mergedInputB = Path.Combine(tempDirectory, "merge-b.dxf");
+    var mergedInputC = Path.Combine(tempDirectory, "merge-c.dxf");
+    var mergedOutput = Path.Combine(tempDirectory, "merged.dxf");
+    File.WriteAllLines(mergedInputA, valid, DxfProcessor.DxfEncoding());
+    File.WriteAllLines(mergedInputB, valid, DxfProcessor.DxfEncoding());
+    File.WriteAllLines(mergedInputC, valid, DxfProcessor.DxfEncoding());
+    new DxfProcessor().Merge(
+        new[] { mergedInputA, mergedInputB, mergedInputC },
+        mergedOutput,
+        300,
+        "Kết hợp ngang + dọc",
+        20,
+        new[] { "Steel", "Steel", "Aluminum" });
+    var mergedLines = File.ReadAllLines(mergedOutput, DxfProcessor.DxfEncoding());
+    Require(DxfProcessor.ValidateDxfLines(mergedLines)
+        && DxfProcessor.CountDxfEntities(mergedLines) == 3,
+        "Merged DXF output was invalid or did not preserve every input entity.");
+    Require(mergedLines.Contains("301"),
+        "The merged DXF did not place the next material on its own row.");
+
+    var labeledMergedOutput = Path.Combine(tempDirectory, "merged-with-labels.dxf");
+    new DxfProcessor().Merge(
+        new[] { mergedInputA, mergedInputB, mergedInputC },
+        labeledMergedOutput,
+        300,
+        "Kết hợp ngang + dọc",
+        20,
+        new[] { ss400ThinGroup, ss400ThinGroup, ss400MidGroup },
+        new[]
+        {
+            "DO DAY: 1.2\nVAT LIEU: SS400",
+            "DO DAY: 1.2\nVAT LIEU: SS400",
+            "DO DAY: 1.5\nVAT LIEU: SS400"
+        },
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["DXF_INFO"] = "3" },
+        new[] { "ss400-thin-low - 02", "ss400-thin-high - 05", "ss400-mid - 01" });
+    var labeledMergedLines = File.ReadAllLines(labeledMergedOutput, DxfProcessor.DxfEncoding());
+    Require(DxfProcessor.ValidateDxfLines(labeledMergedLines)
+        && DxfProcessor.CountDxfEntities(labeledMergedLines) == 10,
+        "The combined DXF did not add row labels and center quantity/Part Number labels.");
+    Require(labeledMergedLines.Contains("DO DAY: 1.2")
+        && labeledMergedLines.Contains("VAT LIEU: SS400")
+        && labeledMergedLines.Contains("DO DAY: 1.5")
+        && GetLayerProperty(labeledMergedLines, "DXF_INFO", "62") == "3",
+        "The row labels or their selected DXF layer color were not preserved.");
+    Require(labeledMergedLines.Contains("ss400-thin-low - 02")
+        && labeledMergedLines.Contains("ss400-thin-high - 05")
+        && !labeledMergedLines.Contains("SO LUONG:")
+        && !labeledMergedLines.Contains("PART NUMBER:")
+        && GetLayerProperty(labeledMergedLines, "DXF_INFO", "62") == "3",
+        "Center labels must omit prefixes and preserve the DXF_INFO color.");
+    Require(GetLayerTableCount(labeledMergedLines) == 1,
+        "The new row-label layer was not reflected in the LAYER table count.");
+
+    var layerInputA = Path.Combine(tempDirectory, "layer-merge-a.dxf");
+    var layerInputB = Path.Combine(tempDirectory, "layer-merge-b.dxf");
+    var layerInputC = Path.Combine(tempDirectory, "layer-merge-c.dxf");
+    var layerMergedOutput = Path.Combine(tempDirectory, "layer-merged.dxf");
+    File.WriteAllLines(layerInputA, valid, DxfProcessor.DxfEncoding());
+    File.WriteAllLines(layerInputB, CreateLayerDxfForEntityLayer("IV_MARK_SURFACE", ("0", 7), ("IV_MARK_SURFACE", 3)), DxfProcessor.DxfEncoding());
+    File.WriteAllLines(layerInputC, CreateLayerDxfForEntityLayer("IV_MARK_SURFACE", ("0", 7), ("IV_MARK_SURFACE", 5)), DxfProcessor.DxfEncoding());
+    var layerWarnings = new DxfProcessor().Merge(
+        new[] { layerInputA, layerInputB, layerInputC },
+        layerMergedOutput,
+        300,
+        "Hàng ngang (trái \u2192 phải)",
+        20);
+    var layerMergedLines = File.ReadAllLines(layerMergedOutput, DxfProcessor.DxfEncoding());
+    Require(DxfProcessor.ValidateDxfLines(layerMergedLines)
+        && DxfProcessor.CountDxfEntities(layerMergedLines) == 3,
+        "Layer-table merging produced invalid DXF or lost source entities.");
+    Require(GetLayerProperty(layerMergedLines, "IV_MARK_SURFACE", "62") == "3",
+        "The IV_MARK_SURFACE layer color from the first source definition was not preserved.");
+    Require(GetLayerTableCount(layerMergedLines) == 2,
+        "The merged LAYER table count does not match the retained layer records.");
+    Require(layerWarnings.Count == 1
+        && layerWarnings[0].Contains("IV_MARK_SURFACE", StringComparison.Ordinal),
+        "A conflicting layer definition was not reported while the merge continued.");
+
+    var colorInput = Path.Combine(tempDirectory, "color-input.dxf");
+    var colorOutput = Path.Combine(tempDirectory, "color-output.dxf");
+    File.WriteAllLines(colorInput, CreateLayerDxfForEntityLayer("0", ("0", 7), ("IV_MARK_SURFACE", -7)), DxfProcessor.DxfEncoding());
+    var colorOptions = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3, false, "Căn giữa", 10, 15, -250) with
+    {
+        LayerColors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["IV_MARK_SURFACE"] = "5" }
+    };
+    new DxfProcessor().Process(colorInput, colorOutput, colorOptions);
+    var colorLines = File.ReadAllLines(colorOutput, DxfProcessor.DxfEncoding());
+    Require(GetLayerProperty(colorLines, "IV_MARK_SURFACE", "62") == "-5",
+        "Applying a selected ACI color did not preserve the layer's off state.");
+    try
+    {
+        DxfProcessor.ApplyLayerColors(colorLines.ToList(), new Dictionary<string, string> { ["IV_MARK_SURFACE"] = "256" });
+        throw new InvalidOperationException("An ACI color outside 1-255 should be rejected.");
+    }
+    catch (InvalidDataException)
+    {
+    }
 
     var options = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3, false, "Căn giữa", 10, 15, -250);
     var malformedInput = Path.Combine(tempDirectory, "malformed.dxf");
@@ -343,6 +589,80 @@ static byte[] CreateTestImage()
     using var stream = new MemoryStream();
     image.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
     return stream.ToArray();
+}
+
+static string[] CreateLayerDxfForEntityLayer(string entityLayer, params (string Name, int Color)[] layers)
+{
+    var lines = new List<string>
+    {
+        "0", "SECTION", "2", "HEADER", "0", "ENDSEC",
+        "0", "SECTION", "2", "TABLES",
+        "0", "TABLE", "2", "LAYER", "70", layers.Length.ToString(CultureInfo.InvariantCulture)
+    };
+    foreach (var layer in layers)
+    {
+        lines.AddRange(new[]
+        {
+            "0", "LAYER", "2", layer.Name, "70", "0",
+            "62", layer.Color.ToString(CultureInfo.InvariantCulture), "6", "CONTINUOUS"
+        });
+    }
+    lines.AddRange(new[]
+    {
+        "0", "ENDTAB", "0", "ENDSEC",
+        "0", "SECTION", "2", "ENTITIES",
+        "0", "LINE", "8", entityLayer,
+        "10", "0", "20", "0", "11", "1", "21", "1",
+        "0", "ENDSEC", "0", "EOF"
+    });
+    return lines.ToArray();
+}
+
+static string? GetLayerProperty(IReadOnlyList<string> lines, string layerName, string propertyCode)
+{
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        if (lines[index].Trim() != "0"
+            || !lines[index + 1].Trim().Equals("LAYER", StringComparison.OrdinalIgnoreCase))
+            continue;
+        var end = index + 2;
+        while (end < lines.Count - 1 && lines[end].Trim() != "0")
+            end += 2;
+        var name = (string?)null;
+        string? value = null;
+        for (var property = index + 2; property < end; property += 2)
+        {
+            if (lines[property].Trim() == "2")
+                name = lines[property + 1].Trim();
+            if (lines[property].Trim() == propertyCode)
+                value = lines[property + 1].Trim();
+        }
+        if (string.Equals(name, layerName, StringComparison.OrdinalIgnoreCase))
+            return value;
+        index = end - 2;
+    }
+    return null;
+}
+
+static int GetLayerTableCount(IReadOnlyList<string> lines)
+{
+    for (var index = 0; index < lines.Count - 5; index += 2)
+    {
+        if (lines[index].Trim() != "0"
+            || !lines[index + 1].Trim().Equals("TABLE", StringComparison.OrdinalIgnoreCase)
+            || lines[index + 2].Trim() != "2"
+            || !lines[index + 3].Trim().Equals("LAYER", StringComparison.OrdinalIgnoreCase))
+            continue;
+        for (var header = index + 4; header < lines.Count - 1; header += 2)
+        {
+            if (lines[header].Trim() == "0")
+                break;
+            if (lines[header].Trim() == "70"
+                && int.TryParse(lines[header + 1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count))
+                return count;
+        }
+    }
+    return -1;
 }
 
 static List<string> CreateDxfWithTables() =>
