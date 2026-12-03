@@ -46,6 +46,13 @@ public static class DxfMergeLayout
         return partNumber + " - " + item.Quantity.ToString("00", CultureInfo.InvariantCulture);
     }
 
+    public static string CreatePartNumberLabel(ExportItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return DxfProcessor.CleanTextForDxf(
+            string.IsNullOrWhiteSpace(item.PartNumber) ? item.DetailName : item.PartNumber);
+    }
+
     public static string CreateMergedOutputName(string? documentFileName)
     {
         var stem = string.IsNullOrWhiteSpace(documentFileName)

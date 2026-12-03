@@ -7,9 +7,8 @@ public sealed class ExportSettings
     public string OutputRoot { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     public string OverwriteMode { get; set; } = "Hỏi từng file";
     public bool FastMode { get; set; } = true;
-    public bool CleanupSuppressed { get; set; }
-    public bool ExportBomAfterDxf { get; set; }
     public bool MergeDxfFiles { get; set; }
+    public bool ShouldWriteIndividualDxf => !MergeDxfFiles || !DeleteIndividualDxfAfterMerge;
     public double DxfMergeSpacing { get; set; } = 300;
     public string DxfMergeOrientation { get; set; } = "Kết hợp ngang + dọc";
     public int DxfMergeSheetsPerRow { get; set; } = 20;

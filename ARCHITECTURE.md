@@ -7,7 +7,7 @@ Ba chức năng, hiện trên Ribbon:
 | Nút | Ngữ cảnh | Việc làm |
 |---|---|---|
 | Convert STEP | Chỉ Assembly | Đổi các part import (STEP) sang Sheet Metal, đặt Thickness, gán A-Side, tạo Flat Pattern, **Save part** |
-| Xuất DXF | Part, Assembly | Xuất DXF từ Flat Pattern, hậu xử lý DXF và (tuỳ chọn) xuất BOM; không cập nhật thuộc tính hoặc lưu part nguồn |
+| Xuất DXF | Part, Assembly | Xuất DXF từ Flat Pattern, tùy chọn ghép file; không cập nhật thuộc tính hoặc lưu part nguồn |
 | Xuất BOM | Part, Assembly | Ghi bảng kê vào file Excel mẫu (ClosedXML, không cần Excel) |
 
 ---
@@ -23,7 +23,7 @@ flowchart TD
     UI["UI/Forms/*<br/>WinForms, không gọi COM"]
     SVC["Services/*<br/>mọi thao tác COM Inventor"]
     CORE["Core/*<br/>thuần .NET: DXF, tên file, model"]
-    SET["Settings/*<br/>Export settings JSON, profiles, BOM JSON"]
+    SET["Settings/*<br/>Export settings JSON, BOM JSON"]
 
     INV -->|"Activate / Deactivate"| SRV
     SRV --> RIB
@@ -128,7 +128,7 @@ flowchart TD
     A["Bấm Xuất DXF"] --> B{"Part hoặc Assembly?"}
     B -- Không --> B1["MessageBox, dừng"]
     B -- Có --> C["ExportSettingsStore.Load (JSON)"]
-    C --> D["DxfExportForm: thư mục, ghi đè, FastMode, dọn part suppress, cập nhật metadata (mặc định tắt), xuất BOM (tách riêng)"]
+    C --> D["DxfExportForm: thư mục, ghi đè, FastMode, gộp DXF và thông tin TEXT"]
     D -- Hủy --> Z["Kết thúc"]
     D -- OK --> E["ApplyTo + Save JSON"]
     E --> F["CollectItems(document) lần 1"]
@@ -138,13 +138,11 @@ flowchart TD
     H --> I{"Có cảnh báo?"}
     I -- Có --> J["PreflightReviewForm"]
     J -- Hủy --> Z
-    I -- Không --> K
-    J -- Tiếp tục --> K["ExportPreviewForm: chọn/bỏ chọn từng part<br/>nút Cài đặt mở ExportSettingsForm, lưu JSON"]
-    K -- Đóng --> Z
-    K -- Xuất --> L["OperationProgressForm.Show"]
-    L --> M["Export(document, settings, progress, selectedPaths)"]
-    M --> N["FastMode: ScreenUpdating=false, SilentOperation=true"]
-    N --> O["CollectDocumentItems lần 2 sau preview, lọc theo selectedPaths"]
+    I -- Không --> K["OperationProgressForm.Show"]
+    J -- Tiếp tục --> K
+    K --> L["Export(document, settings, progress)"]
+    L --> M["FastMode: ScreenUpdating=false, SilentOperation=true"]
+    M --> O["CollectDocumentItems: toàn bộ Part Sheet Metal hợp lệ"]
     O --> P["Với mỗi part"]
     P --> Q["Thư mục = OutputRoot / Vật liệu / Độ dày<br/>Tên = pattern DoDay_Qty_VatLieu_TenChiTiet.dxf"]
     Q --> R{"File đã tồn tại?"}
@@ -157,13 +155,8 @@ flowchart TD
     T --> U["DxfProcessor.Process: tạm → file đích (mục 5)"]
     U --> W["exported++; xoá file tạm"]
     W --> P
-    P -- "Hết part" --> X{"ExportBomAfterDxf?"}
-    X -- Có --> X1["Bom.Export (mục 6)"]
-    X -- Không --> Y
-    X1 --> Y
-    Y --> Y1["Xử lý DXF cũ của part suppress: xoá nếu CleanupSuppressed, ngược lại cảnh báo"]
-    Y1 --> Y2["Ghi BaoCao_Export_DXF_timestamp.txt vào OutputRoot"]
-    Y2 --> Y3["finally: trả FastMode; MessageBox kết quả"]
+    P -- "Hết part" --> Y["Ghi BaoCao_Export_DXF_timestamp.txt vào OutputRoot"]
+    Y --> Y3["finally: trả FastMode; MessageBox kết quả"]
 ```
 
 ### 4.1 `ExportOnePart`: chuỗi thử ghi DXF
@@ -277,7 +270,6 @@ flowchart TD
 | Nơi | Đường dẫn | Nội dung |
 |---|---|---|
 | `ExportSettingsStore` | `%AppData%\Inventor_DXF_Exporter\ExportSettings.json` | Cài đặt DXF/Convert dạng JSON |
-| `SettingsProfileStore` | `%AppData%\Inventor_DXF_Exporter\Profiles\<tên>.json` | Cấu hình theo khách hàng/dự án (nạp/lưu/xoá trong ExportSettingsForm) |
 | `BomExportSettingsStore` | `%AppData%\Inventor_DXF_Exporter\BomExportSettings.json` | Mẫu Excel, thư mục lưu, dòng bắt đầu, ánh xạ cột; có `SchemaVersion` để migrate |
 
 Các thư mục build (`bin/`, `obj/`, `dist/`) là output cục bộ, không phải nguồn phát hành. Luồng phát hành duy nhất là MSI; `build-installer.ps1` giữ output trung gian trong thư mục tạm và chỉ xuất MSI vào `dist/`.

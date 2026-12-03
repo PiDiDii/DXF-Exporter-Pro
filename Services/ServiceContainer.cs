@@ -16,7 +16,7 @@ public sealed class ServiceContainer
         ArgumentNullException.ThrowIfNull(application);
         PartInfo = new PartInfoServiceImplementation();
         Bom = new BomServiceImplementation(application);
-        DxfExport = new DxfExportServiceImplementation(application, Bom);
+        DxfExport = new DxfExportServiceImplementation(application);
         Convert = new ConvertServiceImplementation(application);
     }
 }

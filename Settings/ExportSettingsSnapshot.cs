@@ -7,8 +7,6 @@ internal sealed class ExportSettingsSnapshot
     public string OutputRoot { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     public string OverwriteMode { get; set; } = "Hỏi từng file";
     public bool FastMode { get; set; } = true;
-    public bool CleanupSuppressed { get; set; }
-    public bool ExportBomAfterDxf { get; set; }
     public bool MergeDxfFiles { get; set; }
     public double DxfMergeSpacing { get; set; } = 300;
     public string DxfMergeOrientation { get; set; } = "Kết hợp ngang + dọc";
@@ -42,8 +40,6 @@ internal sealed class ExportSettingsSnapshot
         OutputRoot = settings.OutputRoot,
         OverwriteMode = settings.OverwriteMode,
         FastMode = settings.FastMode,
-        CleanupSuppressed = settings.CleanupSuppressed,
-        ExportBomAfterDxf = settings.ExportBomAfterDxf,
         MergeDxfFiles = settings.MergeDxfFiles,
         DxfMergeSpacing = settings.DxfMergeSpacing,
         DxfMergeOrientation = settings.DxfMergeOrientation,
@@ -78,8 +74,6 @@ internal sealed class ExportSettingsSnapshot
         settings.OutputRoot = OutputRoot;
         settings.OverwriteMode = OverwriteMode;
         settings.FastMode = FastMode;
-        settings.CleanupSuppressed = CleanupSuppressed;
-        settings.ExportBomAfterDxf = ExportBomAfterDxf;
         settings.MergeDxfFiles = MergeDxfFiles;
         settings.DxfMergeSpacing = DxfMergeSpacing;
         settings.DxfMergeOrientation = DxfMergeOrientation;

@@ -30,8 +30,6 @@ Require(FileNameBuilder.BuildFileName("T2", 3, "SS400", "PN-42") == "T2_Q3_SS400
     "The standard DXF filename must use the Part Number.");
 
 var layerSettings = new ExportSettings();
-Require(!layerSettings.ExportBomAfterDxf,
-    "DXF export must not create BOM output by default.");
 layerSettings.LayerSettings["IV_BEND_UP"] = "True";
 layerSettings.LayerSettings["IV_BEND_DOWN"] = "True";
 var fallbackOptions = DxfLayerOptionsBuilder.Build(layerSettings);
@@ -120,15 +118,19 @@ Require(mergeSortItems.Select(item => item.DocumentPath).SequenceEqual(new[]
     "Merged DXF items were not sorted by material, numeric thickness, then ascending quantity.");
 Require(DxfMergeLayout.CreateCenterLabel(mergeSortItems[0]) == "ss400-thin-low - 02",
     "The center label must contain Part Number and quantity without SO LUONG/PART NUMBER prefixes.");
+Require(DxfMergeLayout.CreatePartNumberLabel(new ExportItem(
+        "apf.ipt", "APF detail", "ZAM", "T1.4", 1, PartNumber: "APF 5.1 T14")) == "APF 5.1 T14",
+    "The separate Part Number label must contain only the Part Number without a title.");
+Require(!new ExportSettings { MergeDxfFiles = true, DeleteIndividualDxfAfterMerge = true }.ShouldWriteIndividualDxf
+    && new ExportSettings { MergeDxfFiles = true, DeleteIndividualDxfAfterMerge = false }.ShouldWriteIndividualDxf
+    && new ExportSettings { MergeDxfFiles = false, DeleteIndividualDxfAfterMerge = true }.ShouldWriteIndividualDxf,
+    "Individual DXF output must be suppressed only when merging and delete-after-merge are both enabled.");
 Require(DxfProcessor.RowLabelGutterWidth == 700
     && DxfProcessor.RowLabelTextHeight == 35
     && DxfProcessor.RowLabelLineGap == 100,
     "Combined row labels must use a 700 gutter, height 35, and 100 line gap.");
 Require(DxfMergeLayout.CreateMergedOutputName(@"C:\Assemblies\LV3.1.iam") == "LV3.1 - Merged_DXF.dxf",
     "Merged DXF filename must use the Assembly stem and Merged_DXF suffix.");
-Require(DxfProcessor.CalculateCenterTextHeight(1000, 500, "LV50_117 - 12") == 35
-    || DxfProcessor.CalculateCenterTextHeight(1000, 500, "LV50_117 - 12") < 35,
-    "Center text height test is obsolete.");
 Require(DxfProcessor.CalculateCenterTextHeight(1000, 500, "LV50_117 - 12") <= DxfProcessor.CenterLabelMaxHeight
     && DxfProcessor.CenterLabelMaxHeight == 17.5,
     "Center text should be capped at half of the former 35 height.");
@@ -282,11 +284,12 @@ try
             "DO DAY: 1.5\nVAT LIEU: SS400"
         },
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["DXF_INFO"] = "3" },
-        new[] { "ss400-thin-low - 02", "ss400-thin-high - 05", "ss400-mid - 01" });
+        new[] { "ss400-thin-low - 02", "ss400-thin-high - 05", "ss400-mid - 01" },
+        new[] { "ss400-thin-low", "ss400-thin-high", "ss400-mid" });
     var labeledMergedLines = File.ReadAllLines(labeledMergedOutput, DxfProcessor.DxfEncoding());
     Require(DxfProcessor.ValidateDxfLines(labeledMergedLines)
-        && DxfProcessor.CountDxfEntities(labeledMergedLines) == 10,
-        "The combined DXF did not add row labels and center quantity/Part Number labels.");
+        && DxfProcessor.CountDxfEntities(labeledMergedLines) == 13,
+        "The combined DXF did not add row labels, center labels, and separate Part Number labels.");
     Require(labeledMergedLines.Contains("DO DAY: 1.2")
         && labeledMergedLines.Contains("VAT LIEU: SS400")
         && labeledMergedLines.Contains("DO DAY: 1.5")
@@ -294,10 +297,19 @@ try
         "The row labels or their selected DXF layer color were not preserved.");
     Require(labeledMergedLines.Contains("ss400-thin-low - 02")
         && labeledMergedLines.Contains("ss400-thin-high - 05")
+        && labeledMergedLines.Contains("ss400-thin-low")
+        && labeledMergedLines.Contains("ss400-thin-high")
+        && labeledMergedLines.Contains("ss400-mid")
         && !labeledMergedLines.Contains("SO LUONG:")
         && !labeledMergedLines.Contains("PART NUMBER:")
         && GetLayerProperty(labeledMergedLines, "DXF_INFO", "62") == "3",
-        "Center labels must omit prefixes and preserve the DXF_INFO color.");
+        "Center and separate Part Number labels must omit prefixes and preserve the DXF_INFO color.");
+    var lowerPartNumber = FindTextEntity(labeledMergedLines, "ss400-thin-low");
+    Require(Math.Abs(-double.Parse(lowerPartNumber.Y, CultureInfo.InvariantCulture)
+            - double.Parse(lowerPartNumber.Height, CultureInfo.InvariantCulture)
+            - DxfProcessor.PartNumberLabelGap) < 0.001
+        && DxfProcessor.PartNumberLabelGap == 150,
+        "The separate Part Number text must be placed 150 mm below its merged part.");
     Require(GetLayerTableCount(labeledMergedLines) == 1,
         "The new row-label layer was not reflected in the LAYER table count.");
 
@@ -419,9 +431,14 @@ try
     var exportSettingsPath = Path.Combine(tempDirectory, "ExportSettings.json");
     var exportSettingsStore = new ExportSettingsStore(exportSettingsPath);
     var exportSettings = exportSettingsStore.Load();
-    Require(exportSettings.OutputRoot != "old-output" && !exportSettings.ExportBomAfterDxf,
+    Require(exportSettings.OutputRoot != "old-output",
         "Settings from the retired INI format must not be imported.");
-    exportSettings.ExportBomAfterDxf = false;
+    exportSettings.AddInfoText = true;
+    exportSettings.CenterQuantityPartNumber = true;
+    exportSettings.TextAlignment = "Căn trái";
+    exportSettings.TextHeight = 12.5;
+    exportSettings.TextLineGap = 22;
+    exportSettings.TextYOffset = -375;
     exportSettings.ConvFilter = "BRACKET";
     exportSettings.ConvMode = 1;
     exportSettings.ConvWriteLog = false;
@@ -432,7 +449,11 @@ try
     exportSettings.LayerSettings["IV_MARK_SURFACE"] = "True";
     exportSettingsStore.Save(exportSettings);
     var reloadedSettings = exportSettingsStore.Load();
-    Require(!reloadedSettings.ExportBomAfterDxf
+    Require(reloadedSettings.AddInfoText && reloadedSettings.CenterQuantityPartNumber
+        && reloadedSettings.TextAlignment == "Căn trái"
+        && reloadedSettings.TextHeight == 12.5
+        && reloadedSettings.TextLineGap == 22
+        && reloadedSettings.TextYOffset == -375
         && reloadedSettings.ConvFilter == "BRACKET" && reloadedSettings.ConvMode == 1
         && !reloadedSettings.ConvWriteLog && !reloadedSettings.ConvAssignInnerFaceAsASide
         && !reloadedSettings.WriteDxfReport
@@ -448,25 +469,6 @@ try
         && legacySettings.WriteDxfReport
         && string.IsNullOrEmpty(legacySettings.DxfReportFolder),
         "Existing settings without new toggle options must retain their previous enabled behavior.");
-
-    var profileDirectory = Path.Combine(tempDirectory, "profiles");
-    Directory.CreateDirectory(profileDirectory);
-    var profileStore = new SettingsProfileStore(profileDirectory);
-    var profileSettings = new ExportSettings
-    {
-        ExportBomAfterDxf = false,
-        ConvAssignInnerFaceAsASide = false,
-        WriteDxfReport = false,
-        DxfReportFolder = Path.Combine(tempDirectory, "profile-reports")
-    };
-    profileStore.Save("separated", profileSettings);
-    var reloadedProfile = new ExportSettings();
-    Require(profileStore.TryLoad("separated", reloadedProfile)
-        && !reloadedProfile.ExportBomAfterDxf
-        && !reloadedProfile.ConvAssignInnerFaceAsASide
-        && !reloadedProfile.WriteDxfReport
-        && reloadedProfile.DxfReportFolder == Path.Combine(tempDirectory, "profile-reports"),
-        "A profile did not preserve the independent options.");
 
     var templatePath = Path.Combine(tempDirectory, "template.xlsx");
     var outputDirectory = Path.Combine(tempDirectory, "bom-output");
@@ -581,6 +583,40 @@ Console.WriteLine("DXF structure and BOM template validation checks passed.");
 static void Require(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static (string X, string Y, string Height) FindTextEntity(IReadOnlyList<string> lines, string text)
+{
+    var inEntities = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase))
+        {
+            inEntities = true;
+            continue;
+        }
+        if (!inEntities || code != "0" || !value.Equals("TEXT", StringComparison.OrdinalIgnoreCase))
+            continue;
+
+        string? x = null;
+        string? y = null;
+        string? height = null;
+        for (var property = index + 2; property < lines.Count - 1 && lines[property].Trim() != "0"; property += 2)
+        {
+            var propertyCode = lines[property].Trim();
+            if (propertyCode == "10") x = lines[property + 1].Trim();
+            else if (propertyCode == "20") y = lines[property + 1].Trim();
+            else if (propertyCode == "40") height = lines[property + 1].Trim();
+            else if (propertyCode == "1"
+                && lines[property + 1].Trim().Equals(text, StringComparison.Ordinal))
+                return (x ?? throw new InvalidDataException("TEXT entity is missing X."),
+                    y ?? throw new InvalidDataException("TEXT entity is missing Y."),
+                    height ?? throw new InvalidDataException("TEXT entity is missing height."));
+        }
+    }
+    throw new InvalidOperationException("Could not find TEXT entity: " + text);
 }
 
 static byte[] CreateTestImage()

@@ -22,6 +22,5 @@
     <Compile Include="..\..\Settings\BomExportSettingsStore.cs" Link="BomExportSettingsStore.cs" />
     <Compile Include="..\..\Settings\ExportSettingsStore.cs" Link="ExportSettingsStore.cs" />
     <Compile Include="..\..\Settings\ExportSettingsSnapshot.cs" Link="ExportSettingsSnapshot.cs" />
-    <Compile Include="..\..\Settings\SettingsProfileStore.cs" Link="SettingsProfileStore.cs" />
   </ItemGroup>
 </Project>

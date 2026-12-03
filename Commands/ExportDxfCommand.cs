@@ -43,14 +43,13 @@ public sealed class ExportDxfCommand
         }
 
         var items = _services.DxfExport.CollectItems(document, out var skippedItems,
-            out var collectionErrors, out var suppressedItems);
+            out var collectionErrors);
         if (items.Count == 0)
         {
             MessageBox.Show(owner, "Không tìm thấy part Sheet Metal hợp lệ.", "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
-        var preflight = new ExportPreflightService().Inspect(items, skippedItems,
-            collectionErrors, suppressedItems);
+        var preflight = new ExportPreflightService().Inspect(items, skippedItems, collectionErrors);
         var warnings = preflight.Warnings.ToList();
         foreach (var item in items)
         {
@@ -68,23 +67,12 @@ public sealed class ExportDxfCommand
             using var review = new PreflightReviewForm(preflight);
             if (review.ShowDialog(owner) != DialogResult.OK) return;
         }
-        IReadOnlyList<string> selectedPaths;
-        using (var preview = new ExportPreviewForm(items))
-        {
-            if (preview.ShowDialog(owner) != DialogResult.OK) return;
-            selectedPaths = preview.SelectedDocumentPaths;
-        }
-        if (selectedPaths.Count == 0)
-        {
-            MessageBox.Show(owner, "Chưa chọn part nào.", "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
 
         OperationResult result;
         using (var progress = new OperationProgressForm("Xuất DXF", owner))
         {
             progress.Show(owner); progress.Refresh();
-            try { result = _services.DxfExport.Export(document, settings, progress, selectedPaths); }
+            try { result = _services.DxfExport.Export(document, settings, progress); }
             catch (OperationCanceledException)
             {
                 progress.MarkCanceled();

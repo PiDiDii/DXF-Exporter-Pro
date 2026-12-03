@@ -36,7 +36,6 @@ Thực hiện trên máy thử hoặc tài khoản Windows sạch có Inventor 2
 
 - [ ] Mở Settings, thay đổi một vài tùy chọn, lưu, đóng/mở lại form và xác nhận giá trị còn nguyên.
 - [ ] Khởi động lại Inventor và xác nhận cấu hình JSON vẫn được đọc đúng.
-- [ ] Lưu/nạp profile dự án/khách hàng; xác nhận profile không làm thay đổi ngoài ý muốn các thiết lập khác.
 - [ ] Kiểm tra cấu hình BOM: lưu/nạp lại đường dẫn mẫu, thư mục đích và ánh xạ cột.
 - [ ] Nếu có cấu hình từ bản cũ, xác nhận hành vi đúng với thông báo sản phẩm: INI cũ không tự import; add-in không xóa file INI.
 
@@ -67,7 +66,6 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 - [ ] Thử part thiếu Flat Pattern, suppressed, chưa lưu, thiếu material/thickness và reference lỗi; xác nhận từng trường hợp được xử lý/báo cáo rõ, không làm hỏng assembly.
 - [ ] Thử tên trùng, file đích đã tồn tại và lựa chọn overwrite/skip; xác nhận file cũ không bị thay sai.
 - [ ] Xác nhận DXF lỗi/không hợp lệ không thay thế file đích hợp lệ.
-- [ ] Kiểm tra dọn DXF của part suppressed nếu bật tùy chọn tương ứng.
 - [ ] Bend rời có thể tiếp tục được giữ nguyên; đây là hành vi đã được người dùng chấp thuận, không xem là blocker phát hành.
 
 ### BOM và metadata

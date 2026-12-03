@@ -14,17 +14,15 @@ namespace InventorDxfExporter.Services;
 public sealed class DxfExportServiceImplementation : IDxfExportService
 {
     private readonly Inventor.Application? _application;
-    private readonly IBomService? _bom;
     private readonly DxfProcessor _processor = new();
 
     public DxfExportServiceImplementation() { }
-    public DxfExportServiceImplementation(Inventor.Application application, IBomService bom)
+    public DxfExportServiceImplementation(Inventor.Application application)
     {
         _application = application ?? throw new ArgumentNullException(nameof(application));
-        _bom = bom ?? throw new ArgumentNullException(nameof(bom));
     }
 
-    public OperationResult Export(Document document, ExportSettings settings) => Export(document, settings, NullOperationMonitor.Instance, null);
+    public OperationResult Export(Document document, ExportSettings settings) => Export(document, settings, NullOperationMonitor.Instance);
 
     public IReadOnlyList<ExportItem> CollectItems(Document document) =>
         CollectItems(document, NullOperationMonitor.Instance);
@@ -36,43 +34,40 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         var items = new Dictionary<string, WorkItem>(StringComparer.OrdinalIgnoreCase);
         var skipped = new List<string>();
         var errors = new List<string>();
-        var suppressed = new List<ExportItem>();
-        CollectDocumentItems(document, items, skipped, errors, suppressed, monitor);
+        CollectDocumentItems(document, items, skipped, errors, monitor);
         return items.Values.Select(x => x.Item).ToArray();
     }
 
     public IReadOnlyList<ExportItem> CollectItems(
         Document document,
         out IReadOnlyList<string> skippedItems,
-        out IReadOnlyList<string> collectionErrors,
-        out IReadOnlyList<ExportItem> suppressedItems)
+        out IReadOnlyList<string> collectionErrors)
     {
         ArgumentNullException.ThrowIfNull(document);
         var items = new Dictionary<string, WorkItem>(StringComparer.OrdinalIgnoreCase);
-        var skipped = new List<string>(); var errors = new List<string>(); var suppressed = new List<ExportItem>();
-        CollectDocumentItems(document, items, skipped, errors, suppressed, NullOperationMonitor.Instance);
+        var skipped = new List<string>(); var errors = new List<string>();
+        CollectDocumentItems(document, items, skipped, errors, NullOperationMonitor.Instance);
         skippedItems = skipped;
         collectionErrors = errors;
-        suppressedItems = suppressed;
         return items.Values.Select(x => x.Item).ToArray();
     }
 
-    public OperationResult Export(Document document, ExportSettings settings, IOperationMonitor? monitor,
-        IReadOnlyCollection<string>? selectedDocumentPaths)
+    public OperationResult Export(Document document, ExportSettings settings, IOperationMonitor? monitor)
     {
         ArgumentNullException.ThrowIfNull(document); ArgumentNullException.ThrowIfNull(settings);
         monitor ??= NullOperationMonitor.Instance;
         var items = new Dictionary<string, WorkItem>(StringComparer.OrdinalIgnoreCase);
-        var skipped = new List<string>(); var errors = new List<string>(); var suppressed = new List<ExportItem>();
+        var skipped = new List<string>(); var errors = new List<string>();
         var log = new StringBuilder(); var outputLines = new StringBuilder();
         var totalTimer = Stopwatch.StartNew();
-        var dxfTimer = new Stopwatch(); var postTimer = new Stopwatch(); var bomTimer = new Stopwatch();
+        var dxfTimer = new Stopwatch(); var postTimer = new Stopwatch();
         bool oldScreen = true, oldSilent = false, fastApplied = false;
-        int exported = 0, skippedExisting = 0, bendCount = 0, deletedSuppressed = 0;
+        int exported = 0, skippedExisting = 0, bendCount = 0;
         string reportPath = string.Empty;
         var mergedInputs = new List<string>();
         var mergedLayoutGroups = new List<string>();
         var mergedCenterLabels = new List<string>();
+        var mergedPartNumberLabels = new List<string>();
         var mergedRowLabels = new List<string>();
         var layerWarnings = new List<string>();
         var mergedOutputPath = IOPath.Combine(settings.OutputRoot, BuildMergedOutputName(document));
@@ -87,15 +82,10 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                 _application.ScreenUpdating = false; _application.SilentOperation = true;
             }
 
-            CollectDocumentItems(document, items, skipped, errors, suppressed, monitor);
-            if (selectedDocumentPaths is not null)
-            {
-                var selected = new HashSet<string>(selectedDocumentPaths, StringComparer.OrdinalIgnoreCase);
-                foreach (var key in items.Keys.Where(k => !selected.Contains(k)).ToArray()) items.Remove(key);
-            }
+            CollectDocumentItems(document, items, skipped, errors, monitor);
             if (items.Count == 0)
                 return new OperationResult(0, skipped.Count, errors.Count, string.Empty,
-                    skipped.Concat(errors).Append("Không tìm thấy part Sheet Metal hợp lệ trong phạm vi đã chọn.").ToArray());
+                    skipped.Concat(errors).Append("Không tìm thấy part Sheet Metal hợp lệ trong tài liệu.").ToArray());
             if (string.IsNullOrWhiteSpace(settings.OutputRoot)) throw new InvalidOperationException("Chưa chọn thư mục xuất.");
             var exportWorks = items.Values.ToArray();
             if (settings.MergeDxfFiles)
@@ -137,11 +127,11 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                 try
                 {
                     string folder = IOPath.Combine(settings.OutputRoot, FileNameBuilder.CleanName(item.Material), FileNameBuilder.CleanName(item.Thickness));
-                    Directory.CreateDirectory(folder);
                     var individualDxfPath = IOPath.Combine(folder, FileNameBuilder.BuildFileName(item.Thickness, item.Quantity, item.Material, item.PartNumber ?? item.DetailName));
-                    string path = settings.MergeDxfFiles
-                        ? individualDxfPath
-                        : individualDxfPath;
+                    var writeIndividualDxf = settings.ShouldWriteIndividualDxf;
+                    string path = individualDxfPath;
+                    if (writeIndividualDxf)
+                        Directory.CreateDirectory(folder);
                     if (!settings.MergeDxfFiles && IOFile.Exists(path))
                     {
                         if (settings.OverwriteMode == "Bỏ qua file đã có") { skippedExisting++; outputLines.AppendLine("BỎ QUA FILE ĐÃ CÓ: " + path); continue; }
@@ -151,7 +141,9 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                             if (answer != System.Windows.Forms.DialogResult.Yes) { skippedExisting++; continue; }
                         }
                     }
-                    var temporaryDxfPath = path + ".tmp_" + Guid.NewGuid().ToString("N") + ".dxf";
+                    var temporaryDxfPath = writeIndividualDxf
+                        ? path + ".tmp_" + Guid.NewGuid().ToString("N") + ".dxf"
+                        : IOPath.Combine(settings.OutputRoot, ".dxf_source_" + Guid.NewGuid().ToString("N") + ".tmp.dxf");
                     var postProcessedDxfPath = settings.MergeDxfFiles
                         ? IOPath.Combine(settings.OutputRoot, ".dxf_merge_" + Guid.NewGuid().ToString("N") + ".dxf")
                         : path;
@@ -187,10 +179,11 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                             bendCount += _processor.Process(temporaryDxfPath, postProcessedDxfPath, options, item).BendLinesProcessed;
                             if (settings.MergeDxfFiles)
                             {
-                                if (CopyIndividualDxf(postProcessedDxfPath, individualDxfPath, settings))
+                                if (writeIndividualDxf && CopyIndividualDxf(postProcessedDxfPath, individualDxfPath, settings))
                                     individualDxfPaths.Add(individualDxfPath);
                                 mergedInputs.Add(postProcessedDxfPath);
                                 mergedLayoutGroups.Add(DxfMergeLayout.CreateLayoutGroupKey(item));
+                                mergedPartNumberLabels.Add(DxfMergeLayout.CreatePartNumberLabel(item));
                                 if (settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
                                     && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true))
                                     mergedRowLabels.Add(DxfMergeLayout.CreateRowLabel(item));
@@ -202,7 +195,13 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                         exported++;
                         if (!string.IsNullOrWhiteSpace(fallbackWarning))
                             outputLines.AppendLine("CẢNH BÁO: " + item.DetailName + ": " + fallbackWarning);
-                        outputLines.AppendLine((string.IsNullOrWhiteSpace(fallbackWarning) ? "OK: " : "OK (DataIO thay thế): ") + path);
+                        var successMessage = settings.MergeDxfFiles && !writeIndividualDxf
+                            ? "đã xử lý để gộp: " + item.DetailName
+                            : path;
+                        var successPrefix = string.IsNullOrWhiteSpace(fallbackWarning)
+                            ? "OK: "
+                            : "OK (DataIO thay thế): ";
+                        outputLines.AppendLine(successPrefix + successMessage);
                     }
                     finally
                     {
@@ -236,7 +235,8 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                             && settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
                             && settings.CenterQuantityPartNumber
                                 ? mergedCenterLabels
-                                : null);
+                                : null,
+                        mergedPartNumberLabels);
                     outputLines.AppendLine("OK (GỘP): " + mergedOutputPath);
                     foreach (var warning in mergeWarnings)
                     {
@@ -274,42 +274,13 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
             }
 
             monitor.CancellationToken.ThrowIfCancellationRequested();
-            string bomPath = string.Empty;
-            if (settings.ExportBomAfterDxf && _bom is not null)
-            {
-                bomTimer.Start();
-                try
-                {
-                    var bomSettings = new InventorDxfExporter.Settings.BomExportSettingsStore().Load();
-                    bomPath = _bom.Export(items.Values.Select(x => x.Item).ToArray(), bomSettings,
-                        BomServiceImplementation.GetProjectName(document), monitor);
-                    if (_bom is BomServiceImplementation bomImpl) errors.AddRange(bomImpl.Errors);
-                }
-                catch (Exception ex) { errors.Add("Xuất BOM: " + ex.Message); }
-                finally { bomTimer.Stop(); }
-            }
-
-            foreach (var old in suppressed)
-            {
-                try
-                {
-                    if (old.DocumentPath.Length > 0 && items.ContainsKey(old.DocumentPath)) continue;
-                    string stalePath = IOPath.Combine(settings.OutputRoot, FileNameBuilder.CleanName(old.Material), FileNameBuilder.CleanName(old.Thickness),
-                        FileNameBuilder.BuildFileName(old.Thickness, old.Quantity, old.Material, old.PartNumber ?? old.DetailName));
-                    if (!IOFile.Exists(stalePath)) continue;
-                    if (settings.CleanupSuppressed) { IOFile.Delete(stalePath); deletedSuppressed++; }
-                    else outputLines.AppendLine("CẢNH BÁO: File cũ của part Suppress vẫn còn: " + stalePath);
-                }
-                catch (Exception ex) { errors.Add(old.DetailName + " (suppress): " + ex.Message); }
-            }
-
             totalTimer.Stop();
             if (settings.WriteDxfReport)
             {
                 var report = new StringBuilder();
                 report.AppendLine("HOÀN TẤT XUẤT DXF");
                 report.AppendLine("Thời gian (giây): Tổng " + Seconds(totalTimer) + " | Xuất DXF (Unfold+DataIO) " + Seconds(dxfTimer) +
-                    " | Xử lý file DXF " + Seconds(postTimer) + " | BOM " + Seconds(bomTimer));
+                    " | Xử lý file DXF " + Seconds(postTimer));
                 report.AppendLine("Part duy nhất: " + items.Count); report.AppendLine("Đã xuất: " + exported); report.AppendLine("Bỏ qua file đã có: " + skippedExisting);
                 if (settings.MergeDxfFiles)
                 {
@@ -320,8 +291,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                     report.AppendLine("Số sheet tối đa mỗi hàng ngang: " + settings.DxfMergeSheetsPerRow);
                 }
                 report.AppendLine("Bỏ qua khi duyệt: " + skipped.Count); if (settings.BendMode == "Chỉ đánh dấu 2 đầu") report.AppendLine("Đường chấn đã đánh dấu: " + bendCount);
-                report.AppendLine("Lỗi: " + errors.Count); report.AppendLine("File suppressed đã xóa: " + deletedSuppressed);
-                if (!string.IsNullOrEmpty(bomPath)) report.AppendLine("BOM: " + bomPath);
+                report.AppendLine("Lỗi: " + errors.Count);
                 if (skipped.Count > 0) { report.AppendLine("\nBỎ QUA:"); foreach (var line in skipped) report.AppendLine(line); }
                 if (errors.Count > 0) { report.AppendLine("\nLỖI:"); foreach (var line in errors) report.AppendLine(line); }
                 report.AppendLine(); report.Append(outputLines);
@@ -376,7 +346,6 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         Dictionary<string, WorkItem> items,
         List<string> skipped,
         List<string> errors,
-        List<ExportItem> suppressed,
         IOperationMonitor monitor)
     {
         if (document.DocumentType == DocumentTypeEnum.kPartDocumentObject)
@@ -387,7 +356,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         }
         else if (document.DocumentType == DocumentTypeEnum.kAssemblyDocumentObject)
             ScanOccurrences(((AssemblyDocument)document).ComponentDefinition.Occurrences,
-                items, skipped, errors, suppressed, monitor);
+                items, skipped, errors, monitor);
         else skipped.Add("Chỉ hỗ trợ Part Sheet Metal hoặc Assembly.");
     }
 
@@ -396,7 +365,6 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         Dictionary<string, WorkItem> items,
         List<string> skipped,
         List<string> errors,
-        List<ExportItem> suppressed,
         IOperationMonitor monitor)
     {
         var count = occurrences.Count;
@@ -404,7 +372,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         {
             monitor.CancellationToken.ThrowIfCancellationRequested();
             var occurrence = (ComponentOccurrence)occurrences[index];
-            ScanOccurrence(occurrence, items, skipped, errors, suppressed, monitor);
+            ScanOccurrence(occurrence, items, skipped, errors, monitor);
             monitor.Report(new OperationProgress(index, count, occurrence.Name, "Đang thu thập chi tiết BOM"));
         }
     }
@@ -414,7 +382,6 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         Dictionary<string, WorkItem> items,
         List<string> skipped,
         List<string> errors,
-        List<ExportItem> suppressed,
         IOperationMonitor monitor)
     {
         monitor.CancellationToken.ThrowIfCancellationRequested();
@@ -423,7 +390,6 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
             if (occurrence.Suppressed)
             {
                 skipped.Add("Suppressed: " + occurrence.Name);
-                TryCollectSuppressed(occurrence, suppressed, errors);
                 return;
             }
 
@@ -431,7 +397,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
             {
                 var subOccurrences = occurrence.SubOccurrences;
                 for (var index = 1; index <= subOccurrences.Count; index++)
-                    ScanOccurrence((ComponentOccurrence)subOccurrences[index], items, skipped, errors, suppressed, monitor);
+                    ScanOccurrence((ComponentOccurrence)subOccurrences[index], items, skipped, errors, monitor);
             }
             else if (occurrence.DefinitionDocumentType == DocumentTypeEnum.kPartDocumentObject)
                 AddPartItem(occurrence.Definition.Document as PartDocument, 1, items, skipped, errors);
@@ -444,19 +410,6 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         {
             errors.Add(occurrence.Name + ": " + ex.Message);
         }
-    }
-
-    private static void TryCollectSuppressed(ComponentOccurrence occurrence, List<ExportItem> suppressed, List<string> errors)
-    {
-        try
-        {
-            if (occurrence.DefinitionDocumentType != DocumentTypeEnum.kPartDocumentObject) return;
-            var part = occurrence.Definition.Document as PartDocument;
-            if (part?.ComponentDefinition is not SheetMetalComponentDefinition sm || string.IsNullOrEmpty(part.FullFileName)) return;
-            suppressed.Add(new ExportItem(part.FullFileName, IOPath.GetFileNameWithoutExtension(part.FullFileName),
-                GetMaterial(part), GetThickness(sm), 1, PartNumber: new PartInfoServiceImplementation().Read(part).PartNumber));
-        }
-        catch (Exception ex) { errors.Add(occurrence.Name + " (suppressed metadata): " + ex.Message); }
     }
 
     private static void AddPartItem(PartDocument? part, int quantity, Dictionary<string, WorkItem> items, List<string> skipped, List<string> errors)

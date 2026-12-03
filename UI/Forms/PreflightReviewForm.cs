@@ -27,7 +27,6 @@ public sealed class PreflightReviewForm : Form
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Part", HeaderText = "Part / Occurrence", FillWeight = 155 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Sheet", HeaderText = "Sheet Metal", FillWeight = 75 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Flat", HeaderText = "Flat Pattern", FillWeight = 78 });
-        grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Suppressed", HeaderText = "Suppress", FillWeight = 70 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Duplicate", HeaderText = "Tên trùng", FillWeight = 72 });
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Error", HeaderText = "Chi tiết kiểm tra", FillWeight = 160 });
         foreach (var item in result.Items)
@@ -36,7 +35,6 @@ public sealed class PreflightReviewForm : Form
                 item.Label,
                 item.IsSheetMetal ? "Có" : "Không / chưa rõ",
                 item.HasFlatPattern is null ? "—" : item.HasFlatPattern.Value ? "Có" : "Thiếu",
-                item.IsSuppressed ? "Có" : "Không",
                 item.HasDuplicateName ? "Có" : "Không",
                 item.InspectionError ?? string.Empty);
             var row = grid.Rows[rowIndex];

@@ -11,6 +11,7 @@ public sealed class DxfProcessor
     public const double RowLabelTextHeight = 35;
     public const double RowLabelLineGap = 100;
     public const double CenterLabelMaxHeight = 17.5;
+    public const double PartNumberLabelGap = 150;
 
     public DxfProcessResult Process(string inputPath, string outputPath, DxfProcessOptions options)
     {
@@ -437,7 +438,8 @@ public sealed class DxfProcessor
         IReadOnlyList<string>? groupKeys = null,
         IReadOnlyList<string>? rowLabels = null,
         IReadOnlyDictionary<string, string>? layerColors = null,
-        IReadOnlyList<string>? centerLabels = null)
+        IReadOnlyList<string>? centerLabels = null,
+        IReadOnlyList<string>? partNumberLabels = null)
     {
         ArgumentNullException.ThrowIfNull(inputPaths);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
@@ -453,6 +455,8 @@ public sealed class DxfProcessor
             throw new ArgumentException("Số nhãn hàng phải bằng số file DXF đầu vào.", nameof(rowLabels));
         if (centerLabels is not null && centerLabels.Count != inputPaths.Count)
             throw new ArgumentException("Số nhãn tâm phải bằng số file DXF đầu vào.", nameof(centerLabels));
+        if (partNumberLabels is not null && partNumberLabels.Count != inputPaths.Count)
+            throw new ArgumentException("Số nhãn Part Number phải bằng số file DXF đầu vào.", nameof(partNumberLabels));
 
         var bounds = new List<(double MinX, double MinY, double MaxX, double MaxY)>();
         var entitySections = new List<List<string>>();
@@ -505,6 +509,8 @@ public sealed class DxfProcessor
             AddRowLabels(baseLines, bounds, offsets, rowLabels!);
         if (centerLabels is not null)
             AddCenterLabels(baseLines, bounds, offsets, centerLabels);
+        if (partNumberLabels is not null)
+            AddPartNumberLabels(baseLines, bounds, offsets, partNumberLabels);
         ApplyLayerColors(baseLines, layerColors);
         if (!ValidateDxfLines(baseLines))
             throw new InvalidDataException("DXF gộp không hợp lệ sau khi ghép.");
@@ -644,6 +650,31 @@ public sealed class DxfProcessor
             var textHeight = CalculateCenterTextHeight(width, height, text);
             var textWidth = textHeight * 0.6 * text.Length;
             AddTextEntity(labels, text, centerX - textWidth / 2, centerY, textHeight);
+        }
+        lines.InsertRange(entitiesEnd, labels);
+    }
+
+    private static void AddPartNumberLabels(
+        List<string> lines,
+        IReadOnlyList<(double MinX, double MinY, double MaxX, double MaxY)> bounds,
+        IReadOnlyList<(double X, double Y)> offsets,
+        IReadOnlyList<string> partNumberLabels)
+    {
+        EnsureLayerRecord(lines, "DXF_INFO", 7);
+        if (!TryFindEntitiesRange(lines, out var _, out var entitiesEnd))
+            throw new InvalidDataException("Không tìm thấy ENTITIES để chèn Part Number dưới chi tiết.");
+
+        var labels = new List<string>();
+        for (var index = 0; index < offsets.Count; index++)
+        {
+            var width = bounds[index].MaxX - bounds[index].MinX;
+            var height = bounds[index].MaxY - bounds[index].MinY;
+            var text = partNumberLabels[index];
+            var textHeight = CalculateCenterTextHeight(width, height, text);
+            var textWidth = textHeight * 0.6 * text.Length;
+            var centerX = offsets[index].X + width / 2;
+            var baselineY = offsets[index].Y - PartNumberLabelGap - textHeight;
+            AddTextEntity(labels, text, centerX - textWidth / 2, baselineY, textHeight);
         }
         lines.InsertRange(entitiesEnd, labels);
     }

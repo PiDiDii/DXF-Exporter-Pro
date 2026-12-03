@@ -12,24 +12,19 @@ public sealed record ExportPreflightItem(
     string Label,
     bool IsSheetMetal,
     bool? HasFlatPattern,
-    bool IsSuppressed,
     bool HasDuplicateName,
     string? InspectionError);
 
 public sealed class ExportPreflightService
 {
-    private const string SelectionCheck = "Inventor SelectSet chưa được áp dụng tự động; có thể chọn/bỏ chọn từng part trong danh sách xem trước.";
-
     public ExportPreflightResult Inspect(
         IReadOnlyCollection<ExportItem> exportItems,
         IReadOnlyCollection<string> skippedItems,
-        IReadOnlyCollection<string> collectionErrors,
-        IReadOnlyCollection<ExportItem> suppressedItems)
+        IReadOnlyCollection<string> collectionErrors)
     {
         ArgumentNullException.ThrowIfNull(exportItems);
         ArgumentNullException.ThrowIfNull(skippedItems);
         ArgumentNullException.ThrowIfNull(collectionErrors);
-        ArgumentNullException.ThrowIfNull(suppressedItems);
         var warnings = new List<string>();
         warnings.AddRange(skippedItems
             .Where(item => item.StartsWith("Suppressed:", StringComparison.OrdinalIgnoreCase))
@@ -55,14 +50,13 @@ public sealed class ExportPreflightService
                 warnings.Add($"'{item.DetailName}': {item.FlatPatternSizeIssue}");
             if (duplicateNames.Contains(item.DetailName))
                 warnings.Add($"Trùng tên chi tiết '{item.DetailName}'. Kiểm tra tên file xuất dự kiến.");
-            return new ExportPreflightItem(item.DetailName, true, hasFlatPattern, false,
+            return new ExportPreflightItem(item.DetailName, true, hasFlatPattern,
                 duplicateNames.Contains(item.DetailName), item.FlatPatternSizeIssue);
-        }).Concat(suppressedItems.Select(item =>
-            new ExportPreflightItem(item.DetailName, true, null, true, false, null))).ToArray();
+        }).ToArray();
 
         return CreateResult(items, warnings.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
     }
 
     private static ExportPreflightResult CreateResult(IReadOnlyList<ExportPreflightItem> items, IReadOnlyList<string> warnings) =>
-        new(items, warnings, new[] { SelectionCheck });
+        new(items, warnings, Array.Empty<string>());
 }

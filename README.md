@@ -9,7 +9,7 @@ Core/       Xử lý tên file, DXF và các mô hình dữ liệu
 Services/   Convert STEP, xuất DXF, BOM, PartInfo và preflight
 UI/Forms/   Giao diện Convert, DXF, BOM, Settings, preview và progress
 Commands/   Lệnh Ribbon theo ngữ cảnh Assembly/Part
-Settings/   Cài đặt JSON, profile dự án/khách hàng và cấu hình BOM
+Settings/   Cài đặt JSON và cấu hình BOM
 Tests/      Kiểm tra cấu trúc DXF, cài đặt và BOM không cần Inventor
 Examples/   Công cụ C# đổi Part Number/Browser Name và các rule iLogic cho Assembly
 ```
@@ -20,10 +20,9 @@ Examples/   Công cụ C# đổi Part Number/Browser Name và các rule iLogic c
 - Đã bỏ lệnh Đổi Part Number/Browser Name riêng. “Sửa Iproperty” và “Kiểm tra đồng tâm lỗ” được tích hợp trực tiếp trong DLL C#, không chạy rule iLogic ngoài.
 - “Đổi hệ số K” vẫn là rule iLogic được đóng gói riêng vì không thuộc hai chức năng C# đã tích hợp.
 - Convert STEP sang Sheet Metal, xác định độ dày, tùy chọn gán A-Side vào mặt trong, tạo Flat Pattern; có lọc tên, hai chế độ Thickness, bỏ qua Flat Pattern sẵn có, tolerance, log và hủy tiến trình.
-- Xuất DXF từ Flat Pattern, kiểm tra trước khi xuất, preview và chọn từng part; có tùy chọn ghép nhiều DXF thành `Merged_DXF.dxf` với khoảng cách sheet và bố cục ngang/dọc/lưới. Bố cục kết hợp sắp theo vật liệu A–Z, độ dày số học và số lượng tăng dần; mỗi hàng bắt đầu một nhóm vật liệu + độ dày, có nhãn độ dày/vật liệu ở đầu hàng cách chi tiết đầu tiên 700 mm, cỡ chữ 35 và cách dòng 100 mm. Có tùy chọn chèn `Part Number - số lượng` ở tâm từng part; khi bật chỉ giữ hai nhãn độ dày/vật liệu ở đầu hàng và không chèn 4 dòng TEXT thông tin ở dưới part. Bảng layer được ghép từ các DXF nguồn; có thể chọn riêng màu ACI cho từng layer trước khi xuất, trong đó giữ màu đã chọn cho cả DXF gộp. Xung đột định nghĩa layer cùng tên giữ cấu hình gặp trước và được cảnh báo. Nút Cài đặt nằm ngay cửa sổ xuất đầu tiên. Cấu hình layer, bend marks, TEXT, overwrite/skip, FastMode, dọn DXF của part suppressed và bật/tắt file báo cáo `.txt` sau xuất với thư mục lưu riêng.
-- Xuất DXF từ Flat Pattern, kiểm tra trước khi xuất, preview và chọn từng part; có tùy chọn ghép nhiều DXF thành file mang tên Assembly/Part hiện hành và hậu tố ` - Merged_DXF.dxf`. Khi gộp, DXF lẻ vẫn được xuất mặc định; có thể bật “Xóa DXF lẻ sau khi gộp xong”. Bố cục kết hợp sắp theo vật liệu A–Z, độ dày số học và số lượng tăng dần; mỗi hàng bắt đầu một nhóm vật liệu + độ dày, có nhãn độ dày/vật liệu ở đầu hàng cách chi tiết đầu tiên 700 mm, cỡ chữ 35 và cách dòng 100 mm. Có tùy chọn chèn `Part Number - số lượng` ở tâm từng part, với cỡ chữ tự tính theo chiều rộng/chiều cao từng sheet và tối đa 17.5; khi bật chỉ giữ hai nhãn độ dày/vật liệu ở đầu hàng và không chèn 4 dòng TEXT thông tin ở dưới part. Bảng layer được ghép từ các DXF nguồn; có thể chọn riêng màu ACI cho từng layer trước khi xuất, trong đó giữ màu đã chọn cho cả DXF gộp. Xung đột định nghĩa layer cùng tên giữ cấu hình gặp trước và được cảnh báo. Nút Cài đặt nằm ngay cửa sổ xuất đầu tiên. Cấu hình layer, bend marks, TEXT, overwrite/skip, FastMode, dọn DXF của part suppressed và bật/tắt file báo cáo `.txt` sau xuất với thư mục lưu riêng.
+- Xuất DXF từ Flat Pattern cho toàn bộ part Sheet Metal hợp lệ trong tài liệu; kiểm tra trước khi xuất. Có thể ghép thành một file mang tên Assembly/Part hiện hành và hậu tố ` - Merged_DXF.dxf`, đồng thời mặc định vẫn tạo DXF lẻ; tùy chọn xóa DXF lẻ sau khi ghép sẽ tránh tạo file lẻ và thư mục chứa chúng. Bố cục kết hợp sắp theo vật liệu A–Z, độ dày số học rồi số lượng tăng dần; mỗi hàng mới bắt đầu theo nhóm vật liệu + độ dày. Nhãn vật liệu/độ dày cách chi tiết đầu hàng 700 mm, cỡ chữ 35 và cách dòng 100 mm. Có thể chèn `Part Number - số lượng` tại tâm part (cỡ chữ tự co, tối đa 17.5) và thêm Part Number thuần bên dưới part với khoảng cách 150 mm. Tùy chọn TEXT và thông tin của DXF nằm ngay cửa sổ Xuất DXF; nút Cài đặt mở phần Layer/đường chấn. Màu ACI từng layer được giữ trong file gộp; khi trùng tên layer, định nghĩa gặp trước được giữ và có cảnh báo. Các cài đặt DXF nhớ lựa chọn gần nhất.
 - Tùy chọn layer `IV_MARK_SURFACE` (mặc định tắt); khi tắt Tool Center, cả tên `IV_TOOL_CENTER` và biến thể `IV_Tool_center` đều được đưa vào danh sách ẩn.
-- Xuất BOM sau DXF là tùy chọn, mặc định tắt. Lệnh Xuất DXF không cập nhật Description/Thickness và không lưu part nguồn.
+- Lệnh Xuất DXF không cập nhật Description/Thickness và không lưu part nguồn; xuất BOM là lệnh riêng.
 - Xuất BOM vào bản sao workbook `.xlsx` mẫu bằng ClosedXML, không cần Microsoft Excel; có xem trước danh sách Part Number/vật liệu/số lượng/kích thước trước khi xuất, tiến trình/hủy, định dạng kích thước `dài x rộng x độ dày` với dấu phẩy thập phân, và tùy chọn ghi Ngày (`dd/MM/yyyy`) cùng Tên dự án vào các ô tiêu đề đã cấu hình. Tên dự án lấy từ tên file tài liệu, không gồm phần mở rộng.
 - Convert STEP có tùy chọn ghi log (mặc định bật) và hỏi có mở thư mục log sau khi ghi thành công; Ribbon được kiểm tra và khôi phục tab còn thiếu sau khi chạy lệnh.
 - DXF được hậu xử lý và xác thực trước khi thay file đích. Báo cáo xuất ghi nhận kết quả và lỗi.
@@ -43,7 +42,7 @@ Examples/   Công cụ C# đổi Part Number/Browser Name và các rule iLogic c
 
 ## Cài đặt và lưu cấu hình
 
-Cài đặt chính được lưu tại `%APPDATA%\Inventor_DXF_Exporter\ExportSettings.json`; profile tại `%APPDATA%\Inventor_DXF_Exporter\Profiles`; cấu hình BOM tại `%APPDATA%\Inventor_DXF_Exporter\BomExportSettings.json`.
+Cài đặt DXF và các lựa chọn gần nhất được lưu tại `%APPDATA%\Inventor_DXF_Exporter\ExportSettings.json`; cấu hình BOM riêng tại `%APPDATA%\Inventor_DXF_Exporter\BomExportSettings.json`.
 
 File cấu hình INI dùng ở các bản trước không được tự import. Add-in không xóa file đó; các lựa chọn cần thiết có thể được thiết lập lại trong giao diện.
 
@@ -80,7 +79,7 @@ Manifest dùng `<LoadAutomatically>1</LoadAutomatically>` và `<LoadBehavior>1</
 
 ## Kiểm tra tự động
 
-Chạy kiểm tra DXF, TEXT, bend marks, lưu/đọc cài đặt JSON, profile và BOM:
+Chạy kiểm tra DXF, TEXT, bend marks, lưu/đọc cài đặt JSON và BOM:
 
 ```powershell
 dotnet run --project .\Tests\DxfProcessorValidation\DxfProcessorValidation.csproj
@@ -90,15 +89,14 @@ dotnet run --project .\Tests\DxfProcessorValidation\DxfProcessorValidation.cspro
 
 Khi xác nhận thay đổi hoặc phát hành bản mới, chạy Convert, Xuất DXF và Xuất BOM trên một bản sao assembly thử nghiệm. Bao gồm part thiếu Flat Pattern, suppressed, part chưa lưu, thiếu material/thickness, reference lỗi và file trùng tên. Kiểm tra thêm Ribbon sau khi khởi động lại và sau khi reset giao diện.
 
-Tùy chọn **Xóa DXF cũ của Part đang Suppress** chỉ xóa các DXF đã xuất trước đó tương ứng với Part bị Suppress khỏi thư mục kết quả DXF; không xóa tài liệu Part/Assembly trong Inventor. Nếu tắt, các DXF cũ được giữ lại và add-in ghi cảnh báo vào báo cáo. Chỉ bật khi muốn dọn file đầu ra không còn đại diện cho cấu hình assembly hiện tại.
 
 ## Điều chỉnh kích thước cửa sổ giao diện
 
-Các kích thước ban đầu được đặt trong constructor của từng form bằng `ClientSize` (vùng bên trong cửa sổ). `MinimumSize` giới hạn kích thước thu nhỏ; `FormBorderStyle` quyết định người dùng có kéo đổi kích thước được hay không. Ví dụ: [BomForm.cs](./UI/Forms/BomForm.cs) và [ExportSettingsForm.cs](./UI/Forms/ExportSettingsForm.cs) dùng `FormBorderStyle.Sizable`; [DxfExportForm.cs](./UI/Forms/DxfExportForm.cs) là hộp thoại cố định.
+Các kích thước ban đầu được đặt trong constructor của từng form bằng `ClientSize` (vùng bên trong cửa sổ). `MinimumSize` giới hạn kích thước thu nhỏ; `FormBorderStyle` quyết định người dùng có kéo đổi kích thước được hay không. Ví dụ: [BomForm.cs](./UI/Forms/BomForm.cs), [ExportSettingsForm.cs](./UI/Forms/ExportSettingsForm.cs) và [DxfExportForm.cs](./UI/Forms/DxfExportForm.cs) dùng `FormBorderStyle.Sizable`.
 
 Khi chỉnh layout:
 
-- Đổi kích thước mở đầu tại `ClientSize`; nếu cho phép thu nhỏ, điều chỉnh `MinimumSize` tương ứng.
+- Đổi kích thước mở đầu tại `ClientSize`; nếu cho phép thu nhỏ, điều chỉnh `MinimumSize` tương ứng. Cửa sổ Xuất DXF hiện có thể resize.
 - Sửa các hàng/cột trong `TableLayoutPanel.RowStyles` và `ColumnStyles` khi một vùng cần thêm chỗ. Các vùng chính thường dùng `Dock = Fill`; tránh đặt tọa độ tuyệt đối cho control co giãn.
 - Với cửa sổ phải thay đổi theo người dùng, đặt `FormBorderStyle.Sizable`, `MinimumSize` hợp lý và dùng `Dock`/`Anchor` cùng hàng `SizeType.Percent` để nội dung co giãn.
 - Chạy `.\Preview-Settings.ps1` để kiểm tra trực quan các form mẫu; sau đó build add-in để kiểm tra cửa sổ chạy trong Inventor. Kích thước WinForms chịu ảnh hưởng DPI, nên cần thử ở độ phân giải/tỷ lệ màn hình thực tế.

@@ -17,10 +17,9 @@ internal sealed class PreviewDashboardForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = false;
         MaximizeBox = false;
-        ClientSize = new System.Drawing.Size(560, 390);
+        ClientSize = new System.Drawing.Size(600, 460);
 
         var settings = CreateSettings();
-        var items = CreateItems();
         var preflight = CreatePreflightResult();
         _previews = new (string Name, Action Open)[]
         {
@@ -29,7 +28,8 @@ internal sealed class PreviewDashboardForm : Form
             ("Convert STEP", () => ShowDialog(new ConvertStepForm(CreateSettings()))),
             ("Xuất STEP", () => ShowDialog(StepExportForm.CreatePreviewForm())),
             ("Xuất BOM", () => ShowDialog(new BomForm(new BomExportSettings(), _ => { }))),
-            ("Danh sách xem trước DXF", () => ShowExportPreview(items)),
+            ("Sửa Property hàng loạt", () => ShowDialog(new BulkIPropertyPreviewForm())),
+            ("Kiểm tra lỗ đồng tâm", () => ShowDialog(new HoleConcentricityPreviewForm())),
             ("Kiểm tra trước khi xuất", () => ShowDialog(new PreflightReviewForm(preflight))),
             ("Tiến trình thao tác", ShowProgressPreview)
         };
@@ -39,7 +39,7 @@ internal sealed class PreviewDashboardForm : Form
 
         var note = new Label
         {
-            Text = "Chọn một màn hình để xem. Các nút xác nhận chỉ đóng cửa sổ; không chạy xuất/Convert và không tạo file.",
+            Text = "Chọn một màn hình để xem. Dữ liệu là minh họa; preview không kết nối Inventor hoặc sửa/tạo file.",
             Dock = DockStyle.Fill,
             AutoSize = false,
             TextAlign = System.Drawing.ContentAlignment.MiddleLeft
@@ -82,12 +82,6 @@ internal sealed class PreviewDashboardForm : Form
     private void ShowDialog(Form form)
     {
         using (form) form.ShowDialog(this);
-    }
-
-    private void ShowExportPreview(IReadOnlyList<ExportItem> items)
-    {
-        using var preview = new ExportPreviewForm(items);
-        preview.ShowDialog(this);
     }
 
     private void ShowProgressPreview()
@@ -143,26 +137,19 @@ internal sealed class PreviewDashboardForm : Form
         return settings;
     }
 
-    private static IReadOnlyList<ExportItem> CreateItems() =>
-    [
-        new(@"C:\Preview\Khung trai.ipt", "Khung trái", "SS400", "T2.0", 2, 1112.3, 800),
-        new(@"C:\Preview\Nap tren.ipt", "Nắp trên", "SUS304", "T1.5", 1, 248.5, 50),
-        new(@"C:\Preview\Tai ga.ipt", "Tai gá", "SS400", "T3.0", 4, 597, 115.7)
-    ];
-
     private static ExportPreflightResult CreatePreflightResult() =>
         new(
             new[]
             {
-                new ExportPreflightItem("Khung trái:1", true, true, false, false, null),
-                new ExportPreflightItem("Nắp trên:1", true, false, false, false, null),
-                new ExportPreflightItem("Tai gá:1", true, true, false, true, null),
-                new ExportPreflightItem("Chi tiết nhập:1", false, null, false, false, "Không thể kiểm tra document mẫu.")
+                new ExportPreflightItem("Khung trái:1", true, true, false, null),
+                new ExportPreflightItem("Nắp trên:1", true, false, false, null),
+                new ExportPreflightItem("Tai gá:1", true, true, true, null),
+                new ExportPreflightItem("Chi tiết nhập:1", false, null, false, "Không thể kiểm tra document mẫu.")
             },
             new[]
             {
                 "Sheet Metal occurrence 'Nắp trên:1' thiếu Flat Pattern.",
                 "Tên đầu ra dự kiến bị trùng."
             },
-            new[] { "Inventor SelectSet chưa được áp dụng tự động." });
+            Array.Empty<string>());
 }
