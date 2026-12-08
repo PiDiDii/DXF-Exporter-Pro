@@ -2,6 +2,8 @@ namespace InventorDxfExporter.Core;
 
 public sealed class ExportSettings
 {
+    private double _dxfMergeSpacingX = 300;
+
     public const string DefaultFilePattern = "{DoDay}_{Qty}_{VatLieu}_{PartNumber}";
 
     public string OutputRoot { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -9,7 +11,17 @@ public sealed class ExportSettings
     public bool FastMode { get; set; } = true;
     public bool MergeDxfFiles { get; set; }
     public bool ShouldWriteIndividualDxf => !MergeDxfFiles || !DeleteIndividualDxfAfterMerge;
-    public double DxfMergeSpacing { get; set; } = 300;
+    public double DxfMergeSpacingX { get => _dxfMergeSpacingX; set => _dxfMergeSpacingX = value; }
+    public double DxfMergeSpacingY { get; set; } = 300;
+    public double DxfMergeSpacing
+    {
+        get => DxfMergeSpacingX;
+        set
+        {
+            DxfMergeSpacingX = value;
+            DxfMergeSpacingY = value;
+        }
+    }
     public string DxfMergeOrientation { get; set; } = "Kết hợp ngang + dọc";
     public int DxfMergeSheetsPerRow { get; set; } = 20;
     public bool AddInfoText { get; set; }
@@ -17,7 +29,7 @@ public sealed class ExportSettings
     public double TextHeight { get; set; } = 10;
     public double TextLineGap { get; set; } = 15;
     public double TextYOffset { get; set; } = -250;
-    public bool CenterQuantityPartNumber { get; set; }
+    public bool InsertTextMarkAtCenter { get; set; }
     public bool DeleteIndividualDxfAfterMerge { get; set; }
     public string BendMode { get; set; } = "Giữ nguyên đường dài";
     public double BendUpLen { get; set; } = 10;
@@ -33,6 +45,7 @@ public sealed class ExportSettings
     public bool ConvWriteLog { get; set; } = true;
     public bool WriteDxfReport { get; set; } = true;
     public string DxfReportFolder { get; set; } = string.Empty;
+    public Dictionary<string, string> LayerNameSettings { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> LayerSettings { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> LayerColorSettings { get; } = new(StringComparer.OrdinalIgnoreCase);
 }

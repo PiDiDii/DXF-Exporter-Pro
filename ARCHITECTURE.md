@@ -165,7 +165,7 @@ flowchart TD
 flowchart TD
     A["Part là SheetMetal?"] -- Không --> E0["Lỗi: Không phải Sheet Metal"]
     A -- Có --> B["HasFlatPattern? Nếu chưa thì sm.Unfold (đổi model!)"]
-    B --> T1["1. sm.DataIO + R12 options (không LineType)"]
+    B --> T1["1. sm.DataIO + DXF 2010 options (không LineType)"]
     T1 -- "lỗi hoặc DXF sai cấu trúc" --> T2["2. FlatPattern.DataIO + cùng options"]
     T2 -- lỗi --> E["Ném lỗi gộp mọi lỗi con"]
     T1 -- OK --> OK1["thành công"]
@@ -176,7 +176,7 @@ Mỗi lần thử được kiểm bằng `DxfProcessor.Validate`; thất bại t
 
 ### 4.2 Chuỗi tùy chọn DXF
 
-`DxfLayerOptionsBuilder.Build(settings)` tạo `FLAT PATTERN DXF?AcadVersion=R12&…`:
+`DxfLayerOptionsBuilder.Build(settings)` tạo `FLAT PATTERN DXF?AcadVersion=2010&…`:
 - 11 layer có khóa cấu hình (Outer, Interior, BendUp, BendDown, ToolCenter, ArcCenters, Tangent, FeatureProfiles, UnconsumedSketches, RollTangent, Roll) ánh xạ sang tên `IV_*`; `IV_MARK_SURFACE` là tùy chọn layer riêng, mặc định tắt và không cần thêm tham số ánh xạ.
 - Layer không được tick được đưa vào `InvisibleLayers=a;b;c` và bị loại hậu xử lý khỏi entity/table LAYER của DXF. Vì vậy CAD không còn liệt kê tên layer chưa chọn. Mặc định chỉ bật Outer + Interior. Khi Tool Center tắt, lọc cả `IV_TOOL_CENTER` và biến thể `IV_Tool_center`.
 - `&RebaseGeometry=True` ở cuối. `LineType` được bỏ khỏi luồng xuất chính vì log thực tế cho thấy option này khiến 60/60 part phải thử lại.
@@ -208,6 +208,7 @@ flowchart TD
 - Đơn vị DXF là mm (khác với API cm).
 - `BendUpLen/Inset`, `BendDownLen/Inset`, `TextHeight`, `TextLineGap`, `TextYOffset` đến từ `ExportSettings`.
 - Mã nguồn add-in hiện tại là nguồn chuẩn; không phụ thuộc vào một iLogic source bên ngoài.
+- Khi ghép các DXF có handle space độc lập, cấp handle duy nhất cho entity được ghép và các nhãn mới, remap handle reference nội bộ của từng nguồn, rồi cập nhật `$HANDSEED`; khác biệt ID của layer record không bị báo nhầm thành xung đột style.
 
 ---
 

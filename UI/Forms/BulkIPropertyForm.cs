@@ -32,37 +32,37 @@ public sealed class BulkIPropertyForm : Form
     private readonly WinFormsTextBox _replace = new() { Width = 260 };
     private readonly ComboBox _scope = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210 };
     private readonly ComboBox _targetProperty = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
-    private readonly CheckBox _caseSensitive = new() { Text = "Phan biet hoa/thuong", AutoSize = true };
-    private readonly CheckBox _wholeWord = new() { Text = "Khop nguyen tu", AutoSize = true };
+    private readonly CheckBox _caseSensitive = new() { Text = "Phân biệt hoa/thường", AutoSize = true };
+    private readonly CheckBox _wholeWord = new() { Text = "Khớp toàn từ", AutoSize = true };
     private readonly CheckBox _regex = new() { Text = "Regex", AutoSize = true };
-    private readonly CheckBox _save = new() { Text = "Luu file sau khi ap dung", AutoSize = true };
-    private readonly CheckBox _includeLibrary = new() { Text = "Cho phep sua / doi ten file thu vien", AutoSize = true };
-    private readonly CheckBox _browserName = new() { Text = "Doi ca ten Browser theo Part Number", AutoSize = true };
+    private readonly CheckBox _save = new() { Text = "Lưu file sau khi áp dụng", AutoSize = true };
+    private readonly CheckBox _includeLibrary = new() { Text = "Cho phép sửa/đổi tên file thư viện", AutoSize = true };
+    private readonly CheckBox _browserName = new() { Text = "Đổi cả tên Browser theo Mã chi tiết", AutoSize = true };
     private readonly WinFormsTextBox _prefix = new() { Width = 150 };
     private readonly NumericUpDown _digits = new() { Minimum = 1, Maximum = 8, Value = 2, Width = 45 };
-    private readonly CheckBox _overwritePartNumber = new() { Text = "Ghi moi hoan toan (bo qua ma hien co)", AutoSize = true };
+    private readonly CheckBox _overwritePartNumber = new() { Text = "Ghi mới hoàn toàn (bỏ qua mã hiện có)", AutoSize = true };
     private readonly WinFormsTextBox _log = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
     private readonly Label _status = new() { AutoSize = true };
 
     private readonly IReadOnlyList<PropertyDefinition> _properties =
     [
-        new("PartNumber", "Design Tracking Properties", "Part Number", "Part Number"),
-        new("Description", "Design Tracking Properties", "Description", "Description"),
-        new("StockNumber", "Design Tracking Properties", "Stock Number", "Stock Number"),
-        new("Vendor", "Design Tracking Properties", "Vendor", "Vendor"),
-        new("RevisionNumber", "Design Tracking Properties", "Revision Number", "Revision Number"),
-        new("Material", "Design Tracking Properties", "Material", "Material"),
-        new("Designer", "Design Tracking Properties", "Designer", "Designer"),
-        new("Project", "Design Tracking Properties", "Project", "Project"),
-        new("CostCenter", "Design Tracking Properties", "Cost Center", "Cost Center"),
-        new("Title", "Inventor Summary Information", "Title", "Title"),
-        new("Subject", "Inventor Summary Information", "Subject", "Subject"),
-        new("Author", "Inventor Summary Information", "Author", "Author"),
-        new("Comments", "Inventor Summary Information", "Comments", "Comments"),
-        new("Keywords", "Inventor Summary Information", "Keywords", "Keywords"),
-        new("Manager", "Document Summary Information", "Manager", "Manager"),
-        new("Company", "Document Summary Information", "Company", "Company"),
-        new("Thickness", "", "Thickness", "Thickness (mm)", true)
+        new("PartNumber", "Design Tracking Properties", "Part Number", "Mã chi tiết"),
+        new("Description", "Design Tracking Properties", "Description", "Mô tả"),
+        new("StockNumber", "Design Tracking Properties", "Stock Number", "Mã kho"),
+        new("Vendor", "Design Tracking Properties", "Vendor", "Nhà cung cấp"),
+        new("RevisionNumber", "Design Tracking Properties", "Revision Number", "Lần sửa đổi"),
+        new("Material", "Design Tracking Properties", "Material", "Vật liệu"),
+        new("Designer", "Design Tracking Properties", "Designer", "Người thiết kế"),
+        new("Project", "Design Tracking Properties", "Project", "Dự án"),
+        new("CostCenter", "Design Tracking Properties", "Cost Center", "Trung tâm chi phí"),
+        new("Title", "Inventor Summary Information", "Title", "Tiêu đề"),
+        new("Subject", "Inventor Summary Information", "Subject", "Chủ đề"),
+        new("Author", "Inventor Summary Information", "Author", "Tác giả"),
+        new("Comments", "Inventor Summary Information", "Comments", "Ghi chú"),
+        new("Keywords", "Inventor Summary Information", "Keywords", "Từ khóa"),
+        new("Manager", "Document Summary Information", "Manager", "Quản lý"),
+        new("Company", "Document Summary Information", "Company", "Công ty"),
+        new("Thickness", "", "Thickness", "Độ dày (mm)", true)
     ];
 
     private sealed record DocumentRow(Document Document, string FullName, string Kind, int Quantity, int Level, bool IsLibrary);
@@ -72,11 +72,11 @@ public sealed class BulkIPropertyForm : Form
     {
         _application = application ?? throw new ArgumentNullException(nameof(application));
         _assembly = application.ActiveDocument as AssemblyDocument
-            ?? throw new InvalidOperationException("Hay mo file Assembly (.iam).");
+            ?? throw new InvalidOperationException("Hãy mở cụm lắp ráp (.iam).");
         UiStyles.Initialize(this);
-        Text = "Sua hang loat iProperty / Part Number (Find & Replace)";
+        Text = "Sửa hàng loạt iProperty / Mã chi tiết (Tìm và thay thế)";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1120, 740);
+        MinimumSize = new Size(1280, 740);
         Size = new Size(1360, 860);
         BuildGrid();
         BuildUi();
@@ -85,25 +85,32 @@ public sealed class BulkIPropertyForm : Form
 
     private void BuildGrid()
     {
-        _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Checked", HeaderText = "Check", Width = 34 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "File", HeaderText = "Ten file", Width = 260, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Kind", HeaderText = "Loai", Width = 120, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Level", HeaderText = "Bac", Width = 45, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Quantity", HeaderText = "So luong", Width = 70, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Skip", HeaderText = "Bo qua", Width = 55 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Trang thai doi ten", Width = 150, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Checked", HeaderText = "Chọn", Width = 52 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "File", HeaderText = "Tên file", Width = 235, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Kind", HeaderText = "Loại", Width = 140, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Level", HeaderText = "Bậc", Width = 58, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Quantity", HeaderText = "Số lượng", Width = 82, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Skip", HeaderText = "Bỏ qua", Width = 72 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Trạng thái đổi tên", Width = 165, ReadOnly = true });
         foreach (var property in _properties)
         {
             _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = property.Key,
                 HeaderText = property.Header,
-                Width = 170,
+                Width = 175,
                 ReadOnly = property.ReadOnly,
                 Visible = property.Key is "PartNumber" or "Description" or "Material"
             });
         }
         UiStyles.StyleGrid(_grid);
+        foreach (DataGridViewColumn column in _grid.Columns)
+            column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        foreach (var columnName in new[] { "Checked", "Level", "Quantity", "Skip" })
+        {
+            if (_grid.Columns[columnName] is { } column)
+                column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        }
     }
 
     private void BuildUi()
@@ -115,11 +122,11 @@ public sealed class BulkIPropertyForm : Form
             RowCount = 5,
             Padding = new Padding(10)
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 126));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 184));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 140));
 
         var top = new FlowLayoutPanel
         {
@@ -129,66 +136,73 @@ public sealed class BulkIPropertyForm : Form
             FlowDirection = FlowDirection.LeftToRight,
             Padding = new Padding(2)
         };
-        top.Controls.Add(UiStyles.CreateButton("Tải lại").Also(b => b.Click += (_, _) => Reload()));
-        top.Controls.Add(UiStyles.CreateButton("Cột hiển thị ▾").Also(b => b.Click += (_, _) => ChooseVisibleColumns()));
-        top.Controls.Add(new Label { Text = "Lọc:", AutoSize = true, Margin = new Padding(8, 8, 4, 0) });
+        var reload = UiStyles.CreateButton("Tải lại").Also(b => b.Click += (_, _) => Reload());
+        var visibleColumns = UiStyles.CreateButton("Cột hiển thị ▾").Also(b => b.Click += (_, _) => ChooseVisibleColumns());
+        var selectVisible = UiStyles.CreateButton("Chọn hàng hiện").Also(b => b.Click += (_, _) => SetVisibleChecked(true));
+        var clearSelection = UiStyles.CreateButton("Bỏ chọn tất cả").Also(b => b.Click += (_, _) => SetVisibleChecked(false));
+        foreach (var button in new[] { reload, visibleColumns, selectVisible, clearSelection })
+        {
+            button.AutoSize = false;
+            button.Size = new Size(144, 34);
+        }
+        top.Controls.Add(reload);
+        top.Controls.Add(visibleColumns);
+        top.Controls.Add(UiStyles.CreateFieldLabel("Lọc:").Also(label => label.Width = 42));
+        UiStyles.ConfigureFixedControl(_filter, 28);
+        _filter.Width = 144;
         top.Controls.Add(_filter);
-        _filter.Width = 180;
         _filter.TextChanged += (_, _) => ApplyFilters();
-        top.Controls.Add(new Label { Text = "Loại:", AutoSize = true, Margin = new Padding(8, 8, 4, 0) });
-        _kindFilter.Items.AddRange(["Tất cả", "Assembly", "Part", "Sheet Metal", "Thư viện"]);
-        _kindFilter.Width = 110;
+        top.Controls.Add(UiStyles.CreateFieldLabel("Loại:").Also(label => label.Width = 42));
+        _kindFilter.Items.AddRange(["Tất cả", "Cụm lắp ráp", "Chi tiết", "Tấm kim loại", "Thư viện"]);
+        UiStyles.ConfigureFixedControl(_kindFilter, 28);
+        _kindFilter.Width = 144;
         _kindFilter.SelectedIndex = 0;
         _kindFilter.SelectedIndexChanged += (_, _) => ApplyFilters();
         top.Controls.Add(_kindFilter);
-        top.Controls.Add(UiStyles.CreateButton("Tick hàng đang hiện").Also(b => b.Click += (_, _) => SetVisibleChecked(true)));
-        top.Controls.Add(UiStyles.CreateButton("Bỏ tick tất cả").Also(b => b.Click += (_, _) => SetVisibleChecked(false)));
+        top.Controls.Add(selectVisible);
+        top.Controls.Add(clearSelection);
         root.Controls.Add(top, 0, 0);
 
         var rename = new GroupBox
         {
-            Text = "Đổi tên Part Number theo phân cấp lắp ráp",
+            Text = "Đổi mã chi tiết theo cấp lắp ráp",
             Dock = DockStyle.Fill,
-            Padding = new Padding(10, 8, 10, 6),
-            Margin = new Padding(0, 0, 0, 4)
+            Padding = new Padding(8, 4, 8, 2),
+            Margin = new Padding(0, 0, 0, 2)
         };
         var renameGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 5,
-            RowCount = 2,
+            ColumnCount = 6,
+            RowCount = 1,
             Padding = Padding.Empty,
             Margin = Padding.Empty
         };
         renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 62));
+        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
         renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));
         renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        renameGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        renameGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 144));
+        renameGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         var previewPartNumbers = UiStyles.CreateButton("Xem trước");
-        previewPartNumbers.Dock = DockStyle.Fill;
-        previewPartNumbers.Margin = new Padding(6, 3, 0, 3);
+        UiStyles.ConfigureActionButton(previewPartNumbers, 144, 28, 18);
         previewPartNumbers.Click += (_, _) => PreviewHierarchicalPartNumbers();
-        _prefix.Dock = DockStyle.Fill;
-        _prefix.Margin = new Padding(0, 4, 12, 4);
+        UiStyles.ConfigureFixedControl(_prefix, 28);
+        _prefix.Width = 150;
+        _prefix.Margin = new Padding(0, 18, 12, 18);
+        UiStyles.ConfigureFixedControl(_digits, 28);
         _digits.Width = 68;
-        _digits.Anchor = AnchorStyles.Left;
-        _digits.Margin = new Padding(0, 4, 0, 4);
-        _overwritePartNumber.Dock = DockStyle.Fill;
-        _overwritePartNumber.AutoSize = false;
-        _overwritePartNumber.TextAlign = ContentAlignment.MiddleLeft;
-        _overwritePartNumber.Margin = new Padding(0, 3, 0, 3);
+        _digits.Margin = new Padding(0, 18, 0, 18);
+        UiStyles.ConfigureCheckOption(_overwritePartNumber, 18);
 
-        renameGrid.Controls.Add(UiStyles.CreateFieldLabel("Prefix:"), 0, 0);
+        renameGrid.Controls.Add(UiStyles.CreateFieldLabel("Tiền tố:"), 0, 0);
         renameGrid.Controls.Add(_prefix, 1, 0);
-        renameGrid.Controls.Add(UiStyles.CreateFieldLabel("Số chữ số hậu tố:"), 2, 0);
-        renameGrid.Controls.Add(_digits, 3, 0);
-        renameGrid.Controls.Add(_overwritePartNumber, 0, 1);
-        renameGrid.SetColumnSpan(_overwritePartNumber, 4);
-        renameGrid.Controls.Add(previewPartNumbers, 4, 1);
+        renameGrid.Controls.Add(_overwritePartNumber, 2, 0);
+        renameGrid.Controls.Add(UiStyles.CreateFieldLabel("Số chữ số hậu tố:"), 3, 0);
+        renameGrid.Controls.Add(_digits, 4, 0);
+        renameGrid.Controls.Add(previewPartNumbers, 5, 0);
         rename.Controls.Add(renameGrid);
         root.Controls.Add(rename, 0, 1);
 
@@ -196,8 +210,8 @@ public sealed class BulkIPropertyForm : Form
         {
             Text = "Tìm && thay thế",
             Dock = DockStyle.Fill,
-            Padding = new Padding(10, 8, 10, 6),
-            Margin = new Padding(0, 0, 0, 4)
+            Padding = new Padding(8, 4, 8, 2),
+            Margin = new Padding(0, 0, 0, 2)
         };
         var findGrid = new TableLayoutPanel
         {
@@ -217,34 +231,19 @@ public sealed class BulkIPropertyForm : Form
         findGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         findGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
 
-        _find.Dock = DockStyle.Fill;
-        _find.Margin = new Padding(0, 4, 12, 4);
-        _replace.Dock = DockStyle.Fill;
-        _replace.Margin = new Padding(0, 4, 12, 4);
-        _caseSensitive.Dock = DockStyle.Fill;
-        _caseSensitive.AutoSize = false;
-        _caseSensitive.TextAlign = ContentAlignment.MiddleLeft;
-        _caseSensitive.Margin = new Padding(0, 3, 0, 3);
-        _wholeWord.Dock = DockStyle.Fill;
-        _wholeWord.AutoSize = false;
-        _wholeWord.TextAlign = ContentAlignment.MiddleLeft;
-        _wholeWord.Margin = new Padding(0, 3, 0, 3);
-        _regex.Dock = DockStyle.Fill;
-        _regex.AutoSize = false;
-        _regex.TextAlign = ContentAlignment.MiddleLeft;
-        _regex.Margin = new Padding(0, 3, 0, 3);
-        _targetProperty.Dock = DockStyle.Fill;
-        _targetProperty.Margin = new Padding(0, 4, 12, 4);
-        _scope.Dock = DockStyle.Fill;
-        _scope.Margin = new Padding(0, 4, 12, 4);
+        UiStyles.ConfigureFieldControl(_find, 6);
+        UiStyles.ConfigureFieldControl(_replace, 6);
+        UiStyles.ConfigureCheckOption(_caseSensitive, 6);
+        UiStyles.ConfigureCheckOption(_wholeWord, 6);
+        UiStyles.ConfigureCheckOption(_regex, 6);
+        UiStyles.ConfigureFieldControl(_targetProperty, 6);
+        UiStyles.ConfigureFieldControl(_scope, 6);
 
         var replacePreview = UiStyles.CreateButton("Thay thế (xem trước)");
-        replacePreview.Dock = DockStyle.Fill;
-        replacePreview.Margin = new Padding(4, 3, 4, 3);
+        UiStyles.ConfigureActionButton(replacePreview, 156, 28, 6);
         replacePreview.Click += (_, _) => ReplacePreview();
-        var tickMatches = UiStyles.CreateButton("Tick hàng có chứa");
-        tickMatches.Dock = DockStyle.Fill;
-        tickMatches.Margin = new Padding(4, 3, 0, 3);
+        var tickMatches = UiStyles.CreateButton("Chọn hàng khớp nội dung");
+        UiStyles.ConfigureActionButton(tickMatches, 126, 28, 6);
         tickMatches.Click += (_, _) => TickMatches();
 
         findGrid.Controls.Add(UiStyles.CreateFieldLabel("Tìm:"), 0, 0);
@@ -271,7 +270,7 @@ public sealed class BulkIPropertyForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             RowCount = 1,
-            Padding = new Padding(8, 6, 8, 4),
+            Padding = new Padding(6, 3, 6, 2),
             Margin = Padding.Empty
         };
         bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -345,14 +344,14 @@ public sealed class BulkIPropertyForm : Form
             row.Tag = new DocumentRow(document, fullName, kind, counts[fullName], levels[fullName], isLibrary);
             row.Cells["Checked"].Value = false;
             row.Cells["File"].Value = IOPath.GetFileName(fullName);
-            row.Cells["Kind"].Value = isLibrary ? kind + " (Thu vien)" : kind;
+            row.Cells["Kind"].Value = isLibrary ? kind + " (Thư viện)" : kind;
             row.Cells["Level"].Value = levels[fullName];
             row.Cells["Quantity"].Value = counts[fullName];
             foreach (var property in _properties)
                 row.Cells[property.Key].Value = ReadProperty(document, property);
         }
-        _status.Text = "Da tai " + _grid.Rows.Count + " file.";
-        Log("Da tai " + _grid.Rows.Count + " file tu " + IOPath.GetFileName(_assembly.FullFileName));
+        _status.Text = "Đã tải " + _grid.Rows.Count + " file.";
+        Log("Đã tải " + _grid.Rows.Count + " file từ " + IOPath.GetFileName(_assembly.FullFileName));
     }
 
     private static void AddDocument(Document document, Dictionary<string, int> counts, Dictionary<string, Document> documents,
@@ -393,10 +392,10 @@ public sealed class BulkIPropertyForm : Form
     private static string GetKind(Document document) =>
         document.DocumentType switch
         {
-            DocumentTypeEnum.kAssemblyDocumentObject => "Assembly",
-            DocumentTypeEnum.kPartDocumentObject when document.SubType == SheetMetalSubtype => "Sheet Metal",
-            DocumentTypeEnum.kPartDocumentObject => "Part",
-            _ => "Tai lieu khac"
+            DocumentTypeEnum.kAssemblyDocumentObject => "Cụm lắp ráp",
+            DocumentTypeEnum.kPartDocumentObject when document.SubType == SheetMetalSubtype => "Tấm kim loại",
+            DocumentTypeEnum.kPartDocumentObject => "Chi tiết",
+            _ => "Tài liệu khác"
         };
 
     private static bool IsLibrary(string fullName) =>
@@ -438,7 +437,7 @@ public sealed class BulkIPropertyForm : Form
             if (property.PropertySetName == "Inventor User Defined Properties")
                 set.Add(value, property.PropertyName);
             else
-                throw new InvalidOperationException("Khong tim thay iProperty '" + property.PropertyName + "'");
+                throw new InvalidOperationException("Không tìm thấy iProperty '" + property.PropertyName + "'");
         }
         else existing.Value = value;
     }
@@ -446,7 +445,7 @@ public sealed class BulkIPropertyForm : Form
     private void ApplyChanges()
     {
         _grid.EndEdit();
-        if (MessageBox.Show(this, "Ghi cac thay doi iProperty vao cac file?", "Ap dung",
+        if (MessageBox.Show(this, "Ghi các thay đổi iProperty vào các file?", "Áp dụng",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         var changed = 0;
         var failed = 0;
@@ -471,23 +470,23 @@ public sealed class BulkIPropertyForm : Form
                 {
                     SetProperty(documentRow.Document, property, newValue);
                     changed++;
-                    Log("OK   " + IOPath.GetFileName(documentRow.FullName) + " [" + property.Header + "]");
+                    Log("THÀNH CÔNG  " + IOPath.GetFileName(documentRow.FullName) + " [" + property.Header + "]");
                     cell.Tag = newValue;
                 }
                 catch (Exception ex)
                 {
                     failed++;
-                    Log("LOI  " + IOPath.GetFileName(documentRow.FullName) + " [" + property.Header + "]: " + ex.Message);
+                    Log("LỖI  " + IOPath.GetFileName(documentRow.FullName) + " [" + property.Header + "]: " + ex.Message);
                 }
             }
             if (_save.Checked)
             {
-                try { documentRow.Document.Save(); } catch (Exception ex) { failed++; Log("LOI luu: " + ex.Message); }
+                try { documentRow.Document.Save(); } catch (Exception ex) { failed++; Log("LỖI lưu: " + ex.Message); }
             }
         }
         if (_browserName.Checked) RenameBrowserNames();
         try { _assembly.Update(); } catch { }
-        _status.Text = "XONG: " + changed + " da ghi, " + failed + " loi, " + skipped + " bo qua.";
+        _status.Text = "HOÀN TẤT: " + changed + " đã ghi, " + failed + " lỗi, " + skipped + " bỏ qua.";
     }
 
     private void RenameBrowserNames()
@@ -514,7 +513,7 @@ public sealed class BulkIPropertyForm : Form
                     counters[key] = counters.TryGetValue(key, out var count) ? count + 1 : 1;
                     occurrence.Name = partNumber + ":" + counters[key];
                 }
-                catch (Exception ex) { Log("LOI doi ten Browser: " + ex.Message); }
+                catch (Exception ex) { Log("LỖI đổi tên Browser: " + ex.Message); }
             }
         }
     }
@@ -582,7 +581,7 @@ public sealed class BulkIPropertyForm : Form
                 row.Cells["PartNumber"].Style.BackColor = DrawingColor.FromArgb(255, 246, 204);
             }
         }
-        _status.Text = "Da xem truoc doi Part Number theo phan cap.";
+        _status.Text = "Đã xem trước việc đổi mã chi tiết theo cấp lắp ráp.";
     }
 
     private bool ScopeContains(DataGridViewRow row)
@@ -627,10 +626,10 @@ public sealed class BulkIPropertyForm : Form
             var kind = Convert.ToString(row.Cells["Kind"].Value, CultureInfo.InvariantCulture) ?? string.Empty;
             var typeMatches = _kindFilter.SelectedIndex switch
             {
-                1 => kind.StartsWith("Assembly", StringComparison.OrdinalIgnoreCase),
-                2 => kind.StartsWith("Part", StringComparison.OrdinalIgnoreCase),
-                3 => kind.StartsWith("Sheet Metal", StringComparison.OrdinalIgnoreCase),
-                4 => kind.Contains("Thu vien", StringComparison.OrdinalIgnoreCase),
+                1 => kind.StartsWith("Cụm lắp ráp", StringComparison.OrdinalIgnoreCase),
+                2 => kind.StartsWith("Chi tiết", StringComparison.OrdinalIgnoreCase),
+                3 => kind.StartsWith("Tấm kim loại", StringComparison.OrdinalIgnoreCase),
+                4 => kind.Contains("Thư viện", StringComparison.OrdinalIgnoreCase),
                 _ => true
             };
             var textMatches = string.IsNullOrWhiteSpace(_filter.Text)
@@ -644,7 +643,7 @@ public sealed class BulkIPropertyForm : Form
     {
         using var dialog = new Form
         {
-            Text = "Cot hien thi",
+            Text = "Cột hiển thị",
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MinimizeBox = false,
@@ -657,7 +656,7 @@ public sealed class BulkIPropertyForm : Form
             if (column.Index >= 7)
                 panel.Items.Add(column.HeaderText, column.Visible);
         }
-        var ok = UiStyles.CreateButton("Dong", primary: true);
+        var ok = UiStyles.CreateButton("Đóng", primary: true);
         ok.DialogResult = DialogResult.OK;
         var footer = UiStyles.CreateFooter(ok);
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };

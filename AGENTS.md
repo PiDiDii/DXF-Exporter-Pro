@@ -15,4 +15,5 @@ For Inventor API work, also read the matching topic under `Skill/skills/referenc
 - Keep reference verification, compile verification, automated tests, and Inventor runtime testing distinct. Never claim a test that was not run.
 - Inspect the existing project and preserve its framework, architecture, and working behavior unless the task requires a change.
 - Handle COM lifetimes, events, document state, UI threading, and export side effects deliberately; report errors rather than silently continuing.
+- Increase `ProductVersion` once for every changeset; use the same value for the MSI and add-in assembly, and keep the installed version visible on the add-in Ribbon.
 - Make focused changes, build and run available tests, and report changed files, commands/results, API evidence, and remaining limitations.

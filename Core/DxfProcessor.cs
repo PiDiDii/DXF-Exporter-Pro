@@ -11,7 +11,7 @@ public sealed class DxfProcessor
     public const double RowLabelTextHeight = 35;
     public const double RowLabelLineGap = 100;
     public const double CenterLabelMaxHeight = 17.5;
-    public const double PartNumberLabelGap = 150;
+    public const double PartNumberLabelGap = 300;
 
     public DxfProcessResult Process(string inputPath, string outputPath, DxfProcessOptions options)
     {
@@ -24,8 +24,10 @@ public sealed class DxfProcessor
         int bends = 0;
         if (options.BendMode == "Chỉ đánh dấu 2 đầu") bends = ConvertBendLinesToEndMarks(lines, options);
         ApplyLayerColors(lines, options.LayerColors);
-        if (options.AddInfoText)
-            throw new ArgumentException("Cần ExportItem để chèn TEXT. Dùng overload Process(inputPath, outputPath, options, item).", nameof(options));
+        if (options.AddInfoText || options.InsertTextMarkAtCenter)
+            throw new ArgumentException(
+                "Cần ExportItem để chèn MTEXT hoặc TEXT_MARK. Dùng overload Process(inputPath, outputPath, options, item).",
+                nameof(options));
         bool valid = ValidateDxfLines(lines);
         if (!valid) throw new InvalidDataException("DXF không hợp lệ sau khi xử lý.");
         WriteAtomically(outputPath, lines);
@@ -43,10 +45,15 @@ public sealed class DxfProcessor
         RemoveLayers(lines, options.ExcludedLayers);
         int bends = options.BendMode == "Chỉ đánh dấu 2 đầu" ? ConvertBendLinesToEndMarks(lines, options) : 0;
         int texts = 0;
-        if (options.AddInfoText && options.ExcludedLayers?.Contains("DXF_INFO", StringComparer.OrdinalIgnoreCase) != true)
+        var infoLayerEnabled = options.ExcludedLayers?.Contains(options.InfoLayerName, StringComparer.OrdinalIgnoreCase) != true;
+        var partNumberLayerEnabled = options.ExcludedLayers?.Contains(options.PartNumberLayerName, StringComparer.OrdinalIgnoreCase) != true;
+        var addInfoText = options.AddInfoText && infoLayerEnabled;
+        var addCenterTextMark = options.InsertTextMarkAtCenter && partNumberLayerEnabled;
+        if (addInfoText || addCenterTextMark)
         {
-            AddInfoTextToDxf(lines, item, options.TextAlignment, options.TextHeight, options.TextLineGap, options.TextYOffset);
-            texts = 4;
+            AddInfoTextToDxf(lines, item, options.TextAlignment, options.TextHeight, options.TextLineGap, options.TextYOffset,
+                options.InfoLayerName, options.PartNumberLayerName, addInfoText, addCenterTextMark);
+            texts = (addInfoText ? 1 : 0) + (addCenterTextMark ? 1 : 0);
         }
         ApplyLayerColors(lines, options.LayerColors);
         bool valid = ValidateDxfLines(lines);
@@ -365,52 +372,271 @@ public sealed class DxfProcessor
         dest.AddRange(new[]{"10",xa.ToString("0.####",Invariant),"20",ya.ToString("0.####",Invariant),"30","0","11",xb.ToString("0.####",Invariant),"21",yb.ToString("0.####",Invariant),"31","0"});
     }
 
-    public static void AddInfoTextToDxf(List<string> lines,ExportItem item,string textAlignment,double textHeight,double textLineGap,double textYOffset)
+    public static void AddInfoTextToDxf(
+        List<string> lines,
+        ExportItem item,
+        string textAlignment,
+        double textHeight,
+        double textLineGap,
+        double textYOffset,
+        string infoLayerName = "DXF_INFO",
+        string partNumberLayerName = "TEXT_MARK",
+        bool addInfoText = true,
+        bool addCenterTextMark = false)
     {
-        ArgumentNullException.ThrowIfNull(lines);ArgumentNullException.ThrowIfNull(item);
-        int entityEnd=-1;double minX=0,maxX=0,minY=0,maxY=0;bool hasX=false,hasY=false,inEntities=false;
-        for(int i=0;i<lines.Count-1;i+=2)
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(item);
+        if (!addInfoText && !addCenterTextMark)
+            return;
+        var entityEnd = -1;
+        var minX = 0.0;
+        var maxX = 0.0;
+        var minY = 0.0;
+        var maxY = 0.0;
+        var hasX = false;
+        var hasY = false;
+        var inEntities = false;
+        for (var index = 0; index < lines.Count - 1; index += 2)
         {
-            string codeText=lines[i].Trim(),value=lines[i+1].Trim();if(!int.TryParse(codeText,out int code))continue;
-            if(code==2&&value.ToUpperInvariant()=="ENTITIES")inEntities=true;
-            else if(inEntities&&code==0&&value.ToUpperInvariant()=="ENDSEC"){entityEnd=i;break;}
-            else if(inEntities&&(code==10||code==11||code==13||code==14)&&double.TryParse(value,NumberStyles.Float,Invariant,out double x)){if(!hasX){minX=maxX=x;hasX=true;}else{minX=Math.Min(minX,x);maxX=Math.Max(maxX,x);}}
-            else if(inEntities&&(code==20||code==21||code==23||code==24)&&double.TryParse(value,NumberStyles.Float,Invariant,out double y)){if(!hasY){minY=maxY=y;hasY=true;}else{minY=Math.Min(minY,y);maxY=Math.Max(maxY,y);}}
+            var codeText = lines[index].Trim();
+            var value = lines[index + 1].Trim();
+            if (!int.TryParse(codeText, out var code))
+                continue;
+            if (code == 2 && value.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase))
+                inEntities = true;
+            else if (inEntities && code == 0 && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            {
+                entityEnd = index;
+                break;
+            }
+            else if (inEntities && code is 10 or 11 or 13 or 14
+                && double.TryParse(value, NumberStyles.Float, Invariant, out var x))
+            {
+                if (!hasX) { minX = maxX = x; hasX = true; }
+                else { minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); }
+            }
+            else if (inEntities && code is 20 or 21 or 23 or 24
+                && double.TryParse(value, NumberStyles.Float, Invariant, out var y))
+            {
+                if (!hasY) { minY = maxY = y; hasY = true; }
+                else { minY = Math.Min(minY, y); maxY = Math.Max(maxY, y); }
+            }
         }
-        if(entityEnd<0)throw new InvalidDataException("TEXT - Không tìm thấy ranh giới ENTITIES/ENDSEC.");
-        double cx=(minX+maxX)/2,h=Math.Abs(textHeight);if(h<0.1)h=10;double gap=Math.Abs(textLineGap);if(gap<h*1.2)gap=h*1.2;double baseY=minY+textYOffset;
-        int before=CountDxfEntities(lines);
-        if(!EnsureInfoLayerAndStyle(lines))throw new InvalidDataException("TEXT - Không tìm thấy TABLES/LAYER/STYLE phù hợp để tạo layer/style thử nghiệm.");
-        if(!RefreshMetrics(lines,out entityEnd,out minX,out maxX,out minY,out maxY))throw new InvalidDataException("TEXT - Không quét lại được ENTITIES sau khi cập nhật TABLES.");
-        string[] info={"DO DAY: "+item.Thickness.Replace("T",""),"SO LUONG: "+item.Quantity.ToString(),"VAT LIEU: "+CleanTextForDxf(item.Material),"PART NUMBER: "+CleanTextForDxf(item.PartNumber ?? item.DetailName)};
-        double startY=baseY+(info.Length-1)*gap;var insert=new List<string>();
-        foreach(int n in Enumerable.Range(0,info.Length))
+        if (entityEnd < 0)
+            throw new InvalidDataException("TEXT - Không tìm thấy ranh giới ENTITIES/ENDSEC.");
+        var height = Math.Abs(textHeight);
+        if (height < 0.1) height = 10;
+        var gap = Math.Abs(textLineGap);
+        if (gap < height * 1.2) gap = height * 1.2;
+        var before = CountDxfEntities(lines);
+        if (addInfoText && !EnsureInfoLayerAndStyle(lines, infoLayerName))
+            throw new InvalidDataException("MTEXT - Không tìm thấy TABLES/LAYER/STYLE phù hợp để tạo layer/style.");
+        if (addCenterTextMark)
         {
-            string text=info[n];double width=h*0.6*text.Length;double x;
-            if(textAlignment=="Căn giữa"&&width<=maxX-minX){x=cx-width/2;if(x<minX)x=minX;if(x+width>maxX)x=maxX-width;}else x=minX;
-            double y=startY-n*gap;
-            insert.AddRange(new[]{"0","TEXT","8","DXF_INFO","10",x.ToString("0.###",Invariant),"20",y.ToString("0.###",Invariant),"30","0","40",h.ToString("0.###",Invariant),"1",text,"7","DXF_INFO_STYLE"});
+            EnsureLayerRecord(lines, partNumberLayerName, 1);
+            EnsureTextStyle(lines, "Text_Mark_CNC");
         }
-        lines.InsertRange(entityEnd,insert);int after=CountDxfEntities(lines);
-        if(after!=before+info.Length)throw new InvalidDataException($"TEXT - Số entity thay đổi bất thường trước/sau khi chèn: {before} -> {after}");
-        if(!ValidateDxfLines(lines))throw new InvalidDataException("TEXT - DXF không hợp lệ sau khi chèn.");
+        if (!RefreshMetrics(lines, out entityEnd, out minX, out maxX, out minY, out maxY))
+            throw new InvalidDataException("DXF - Không quét lại được ENTITIES sau khi cập nhật TABLES.");
+        var insert = new List<string>();
+        if (addInfoText)
+        {
+            var partNumber = string.IsNullOrWhiteSpace(item.PartNumber) ? item.DetailName : item.PartNumber;
+            var labels = new[]
+            {
+                "DO DAY: " + CleanTextForDxf(item.Thickness.Replace("T", "")),
+                "SO LUONG: " + item.Quantity.ToString(Invariant),
+                "VAT LIEU: " + CleanTextForDxf(item.Material),
+                "PART NUMBER: " + CleanTextForDxf(partNumber)
+            };
+            var textWidth = labels.Max(label => height * 0.6 * label.Length);
+            var centerX = (minX + maxX) / 2;
+            var x = textAlignment == "Căn giữa" && textWidth <= maxX - minX
+                ? Math.Clamp(centerX - textWidth / 2, minX, maxX - textWidth)
+                : minX;
+            var insertionY = minY + textYOffset + (labels.Length - 1) * gap;
+            var content = string.Join("\\P", labels.Select(EscapeMTextContent));
+            AddMTextEntity(insert, content, x, insertionY, height, textWidth,
+                Math.Clamp(gap / height, 0.25, 4), infoLayerName, "DXF_INFO_STYLE");
+        }
+        if (addCenterTextMark)
+        {
+            var partNumber = CleanTextForDxf(
+                string.IsNullOrWhiteSpace(item.PartNumber) ? item.DetailName : item.PartNumber);
+            var centerX = (minX + maxX) / 2;
+            var centerY = (minY + maxY) / 2;
+            var markHeight = CalculateCenterTextHeight(maxX - minX, maxY - minY, partNumber);
+            var markWidth = markHeight * 0.6 * partNumber.Length;
+            AddTextEntity(insert, partNumber, centerX - markWidth / 2, centerY,
+                markHeight, partNumberLayerName, "Text_Mark_CNC");
+        }
+        lines.InsertRange(entityEnd, insert);
+        var nextHandle = GetNextAvailableHandle(lines);
+        NormalizeOutputTables(lines, ref nextHandle);
+        EnsureEntityHandles(lines, ref nextHandle);
+        SetHeaderHandseed(lines, nextHandle);
+        var after = CountDxfEntities(lines);
+        var expectedEntities = (addInfoText ? 1 : 0) + (addCenterTextMark ? 1 : 0);
+        if (after != before + expectedEntities)
+            throw new InvalidDataException($"DXF - Số entity thay đổi bất thường trước/sau khi chèn: {before} -> {after}");
+        if (!ValidateDxfLines(lines))
+            throw new InvalidDataException("DXF không hợp lệ sau khi chèn nhãn.");
     }
 
-    public static bool EnsureInfoLayerAndStyle(List<string> lines)
+    private static void AddMTextEntity(
+        List<string> destination,
+        string text,
+        double x,
+        double y,
+        double height,
+        double width,
+        double lineSpacingFactor,
+        string layerName,
+        string styleName)
     {
-        int layerTable=-1,styleTable=-1;
-        for(int i=0;i<lines.Count-3;i+=2)if(lines[i].Trim()=="0"&&lines[i+1].Trim().ToUpperInvariant()=="TABLE") {if(lines[i+3].Trim().ToUpperInvariant()=="LAYER")layerTable=i;if(lines[i+3].Trim().ToUpperInvariant()=="STYLE")styleTable=i;}
-        if(layerTable<0||styleTable<0)return false;
-        int layerEnd=FindEndTab(lines,layerTable),styleEnd=FindEndTab(lines,styleTable);if(layerEnd<0||styleEnd<0)return false;
-        bool hasLayer=HasTableName(lines,layerTable,layerEnd,"DXF_INFO"),hasStyle=HasTableName(lines,styleTable,styleEnd,"DXF_INFO_STYLE");
-        if(!hasStyle){lines.InsertRange(styleEnd,new[]{"0","STYLE","2","DXF_INFO_STYLE","70","0","40","0","41","1","50","0","71","0","42","10","3","txt.shx","4",""});}
-        if(!hasLayer)
+        destination.AddRange(new[]
         {
-            lines.InsertRange(layerEnd,new[]{"0","LAYER","2","DXF_INFO","70","0","62","7","6","CONTINUOUS"});
-            if (TryFindLayerTable(lines, out var updatedLayerTable, out _, out var recordsStart, out var recordsEnd))
-                UpdateLayerTableCount(lines, updatedLayerTable, recordsStart, CountLayerRecords(lines, recordsStart, recordsEnd));
+            "0", "MTEXT", "100", "AcDbEntity", "8", layerName,
+            "100", "AcDbMText",
+            "10", x.ToString("0.####", Invariant), "20", y.ToString("0.####", Invariant), "30", "0",
+            "40", height.ToString("0.####", Invariant), "41", Math.Max(width, height).ToString("0.####", Invariant),
+            "71", "1", "72", "1", "44", lineSpacingFactor.ToString("0.####", Invariant)
+        });
+        var chunks = SplitMTextContent(text);
+        for (var index = 0; index < chunks.Count - 1; index++)
+            destination.AddRange(new[] { "3", chunks[index] });
+        destination.AddRange(new[] { "1", chunks[^1], "7", styleName });
+    }
+
+    private static IReadOnlyList<string> SplitMTextContent(string text)
+    {
+        const int maxChunkLength = 240;
+        var chunks = new List<string>();
+        var current = new StringBuilder(maxChunkLength);
+        for (var index = 0; index < text.Length; index++)
+        {
+            var tokenLength = text[index] == '\\' && index + 1 < text.Length ? 2 : 1;
+            if (current.Length > 0 && current.Length + tokenLength > maxChunkLength)
+            {
+                chunks.Add(current.ToString());
+                current.Clear();
+            }
+            current.Append(text, index, tokenLength);
+            index += tokenLength - 1;
         }
+        if (current.Length > 0)
+            chunks.Add(current.ToString());
+        return chunks.Count == 0 ? new[] { string.Empty } : chunks;
+    }
+
+    private static string EscapeMTextContent(string text) =>
+        text.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("{", "\\{", StringComparison.Ordinal)
+            .Replace("}", "\\}", StringComparison.Ordinal);
+
+    public static bool EnsureInfoLayerAndStyle(List<string> lines, string layerName = "DXF_INFO")
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        EnsureTextStyle(lines, "DXF_INFO_STYLE");
+        if (!TryFindTableRange(lines, "LAYER", out var layerTableStart, out var layerTableEnd, out _, out _)
+            || !HasTableName(lines, layerTableStart, layerTableEnd, layerName))
+            EnsureLayerRecord(lines, layerName, 7);
         return true;
+    }
+
+    private static void EnsureTextStyle(List<string> lines, string styleName)
+    {
+        if (!TryFindTableRange(lines, "STYLE", out var tableStart, out _, out _, out var recordsEnd))
+        {
+            AddTextStyleTable(lines, styleName);
+            return;
+        }
+
+        var tableEnd = FindEndTab(lines, tableStart);
+        if (tableEnd < 0 || HasTableName(lines, tableStart, tableEnd, styleName))
+            return;
+
+        var styleRecord = CreateTextStyleRecord(styleName);
+        lines.InsertRange(recordsEnd, styleRecord);
+        if (TryFindTableRange(lines, "STYLE", out var updatedTableStart, out _, out var recordsStart, out var updatedRecordsEnd))
+            UpdateTableRecordCount(lines, updatedTableStart, recordsStart,
+                CountStyleRecords(lines, recordsStart, updatedRecordsEnd));
+    }
+
+    private static void AddTextStyleTable(List<string> lines, string styleName)
+    {
+        var tableLines = new List<string> { "0", "TABLE", "2", "STYLE", "70", "1" };
+        tableLines.AddRange(CreateTextStyleRecord(styleName));
+        tableLines.AddRange(new[] { "0", "ENDTAB" });
+        if (TryFindSectionRange(lines, "TABLES", out _, out var tablesEnd))
+        {
+            lines.InsertRange(tablesEnd, tableLines);
+            return;
+        }
+        if (!TryFindSectionHeader(lines, "ENTITIES", out var entitiesSectionStart))
+            throw new InvalidDataException("Không tìm thấy ENTITIES để tạo bảng STYLE.");
+        var tablesSection = new List<string> { "0", "SECTION", "2", "TABLES" };
+        tablesSection.AddRange(tableLines);
+        tablesSection.AddRange(new[] { "0", "ENDSEC" });
+        lines.InsertRange(entitiesSectionStart, tablesSection);
+    }
+
+    private static string[] CreateTextStyleRecord(string styleName) =>
+    [
+        "0", "STYLE", "2", styleName, "70", "0", "40", "0", "41", "1",
+        "50", "0", "71", "0", "42", "10", "3", "txt.shx", "4", ""
+    ];
+
+    private static bool TryFindTableRange(
+        List<string> lines,
+        string tableName,
+        out int tableStart,
+        out int tableEnd,
+        out int recordsStart,
+        out int recordsEnd)
+    {
+        tableStart = tableEnd = recordsStart = recordsEnd = -1;
+        for (var index = 0; index < lines.Count - 3; index += 2)
+        {
+            if (lines[index].Trim() != "0"
+                || !lines[index + 1].Trim().Equals("TABLE", StringComparison.OrdinalIgnoreCase)
+                || lines[index + 2].Trim() != "2"
+                || !lines[index + 3].Trim().Equals(tableName, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var end = FindEndTab(lines, index);
+            if (end < 0)
+                return false;
+            tableStart = index;
+            tableEnd = end;
+            recordsEnd = end;
+            recordsStart = index + 4;
+            while (recordsStart < end && lines[recordsStart].Trim() != "0")
+                recordsStart += 2;
+            return true;
+        }
+        return false;
+    }
+
+    private static int CountStyleRecords(List<string> lines, int start, int end)
+    {
+        var count = 0;
+        for (var index = start; index < end - 1; index += 2)
+            if (lines[index].Trim() == "0" && lines[index + 1].Trim().Equals("STYLE", StringComparison.OrdinalIgnoreCase))
+                count++;
+        return count;
+    }
+
+    private static void UpdateTableRecordCount(List<string> lines, int tableStart, int recordsStart, int count)
+    {
+        for (var index = tableStart + 4; index < recordsStart; index += 2)
+        {
+            if (lines[index].Trim() != "70")
+                continue;
+            lines[index + 1] = count.ToString(Invariant);
+            return;
+        }
+        lines.InsertRange(tableStart + 4, new[] { "70", count.ToString(Invariant) });
     }
     private static int CountLayerRecords(List<string> lines, int start, int end)
     {
@@ -424,9 +650,57 @@ public sealed class DxfProcessor
     private static bool HasTableName(List<string>a,int start,int end,string name){for(int i=start;i<end;i+=2)if(a[i].Trim()=="2"&&i+1<a.Count&&a[i+1].Trim().ToUpperInvariant()==name)return true;return false;}
     private static bool RefreshMetrics(List<string>a,out int end,out double minX,out double maxX,out double minY,out double maxY)
     {
-        end=-1;minX=maxX=minY=maxY=0;bool xFound=false,yFound=false,inEnt=false;
-        for(int i=0;i<a.Count-1;i+=2){string c=a[i].Trim(),v=a[i+1].Trim();if(!int.TryParse(c,out int code))continue;if(code==2&&v.ToUpperInvariant()=="ENTITIES")inEnt=true;else if(inEnt&&code==0&&v.ToUpperInvariant()=="ENDSEC"){end=i;break;}else if(inEnt&&code==10&&double.TryParse(v,NumberStyles.Float,Invariant,out double x)){if(!xFound){minX=maxX=x;xFound=true;}else{minX=Math.Min(minX,x);maxX=Math.Max(maxX,x);}}else if(inEnt&&code==20&&double.TryParse(v,NumberStyles.Float,Invariant,out double y)){if(!yFound){minY=maxY=y;yFound=true;}else{minY=Math.Min(minY,y);maxY=Math.Max(maxY,y);}}}
-        return end>=0;
+        end = -1;
+        minX = maxX = minY = maxY = 0;
+        var xFound = false;
+        var yFound = false;
+        var inEntities = false;
+        for (var index = 0; index < a.Count - 1; index += 2)
+        {
+            var codeText = a[index].Trim();
+            var value = a[index + 1].Trim();
+            if (!int.TryParse(codeText, out var code))
+                continue;
+            if (code == 2 && value.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase))
+            {
+                inEntities = true;
+                continue;
+            }
+            if (inEntities && code == 0 && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            {
+                end = index;
+                break;
+            }
+            if (!inEntities || !double.TryParse(value, NumberStyles.Float, Invariant, out var coordinate))
+                continue;
+            if (code is 10 or 11 or 13 or 14)
+            {
+                if (!xFound)
+                {
+                    minX = maxX = coordinate;
+                    xFound = true;
+                }
+                else
+                {
+                    minX = Math.Min(minX, coordinate);
+                    maxX = Math.Max(maxX, coordinate);
+                }
+            }
+            else if (code is 20 or 21 or 23 or 24)
+            {
+                if (!yFound)
+                {
+                    minY = maxY = coordinate;
+                    yFound = true;
+                }
+                else
+                {
+                    minY = Math.Min(minY, coordinate);
+                    maxY = Math.Max(maxY, coordinate);
+                }
+            }
+        }
+        return end >= 0;
     }
     public static int CountDxfEntities(IList<string> lines){bool inEntities=false;int count=0;for(int i=0;i<lines.Count-1;i+=2){string c=lines[i].Trim(),v=lines[i+1].Trim().ToUpperInvariant();if(c=="2"&&v=="ENTITIES")inEntities=true;else if(inEntities&&c=="0"&&v=="ENDSEC")break;else if(inEntities&&c=="0")count++;}return count;}
     public IReadOnlyList<string> Merge(
@@ -439,14 +713,35 @@ public sealed class DxfProcessor
         IReadOnlyList<string>? rowLabels = null,
         IReadOnlyDictionary<string, string>? layerColors = null,
         IReadOnlyList<string>? centerLabels = null,
-        IReadOnlyList<string>? partNumberLabels = null)
+        IReadOnlyList<string>? partNumberLabels = null,
+        string infoLayerName = "DXF_INFO",
+        string partNumberLayerName = "TEXT_MARK")
+        => Merge(inputPaths, outputPath, spacing, spacing, orientation, sheetsPerRow, groupKeys,
+            rowLabels, layerColors, centerLabels, partNumberLabels);
+
+    public IReadOnlyList<string> Merge(
+        IReadOnlyList<string> inputPaths,
+        string outputPath,
+        double spacingX,
+        double spacingY,
+        string orientation,
+        int sheetsPerRow,
+        IReadOnlyList<string>? groupKeys = null,
+        IReadOnlyList<string>? rowLabels = null,
+        IReadOnlyDictionary<string, string>? layerColors = null,
+        IReadOnlyList<string>? centerLabels = null,
+        IReadOnlyList<string>? partNumberLabels = null,
+        string infoLayerName = "DXF_INFO",
+        string partNumberLayerName = "TEXT_MARK")
     {
         ArgumentNullException.ThrowIfNull(inputPaths);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
         if (inputPaths.Count == 0)
             throw new ArgumentException("Không có DXF để gộp.", nameof(inputPaths));
-        if (spacing < 0)
-            throw new ArgumentOutOfRangeException(nameof(spacing));
+        if (!double.IsFinite(spacingX) || spacingX < 0)
+            throw new ArgumentOutOfRangeException(nameof(spacingX));
+        if (!double.IsFinite(spacingY) || spacingY < 0)
+            throw new ArgumentOutOfRangeException(nameof(spacingY));
         if (sheetsPerRow < 1)
             throw new ArgumentOutOfRangeException(nameof(sheetsPerRow));
         if (groupKeys is not null && groupKeys.Count != inputPaths.Count)
@@ -489,9 +784,12 @@ public sealed class DxfProcessor
         var rowLabelWidth = orientation == "Kết hợp ngang + dọc" && rowLabels is not null
             ? RowLabelGutterWidth
             : 0;
-        var offsets = CalculateOffsets(bounds, spacing, orientation, sheetsPerRow, groupKeys, rowLabelWidth);
+        var offsets = CalculateOffsets(bounds, spacingX, spacingY, orientation, sheetsPerRow, groupKeys, rowLabelWidth);
         var baseLines = File.ReadAllLines(inputPaths[0], DxfEncoding()).ToList();
-        MergeLayerRecords(baseLines, layerRecordsByName.Values);
+        var nextHandle = GetNextAvailableHandle(baseLines);
+        var normalizedLayerRecords = AssignFreshLayerRecordHandles(
+            layerRecordsByName.Values, inputPaths[0], ref nextHandle);
+        MergeLayerRecords(baseLines, normalizedLayerRecords);
         if (!TryFindEntitiesRange(baseLines, out var start, out var end))
             throw new InvalidDataException("Không tìm thấy ENTITIES trong DXF gốc.");
 
@@ -501,21 +799,510 @@ public sealed class DxfProcessor
             var boundsItem = bounds[index];
             var offsetX = offsets[index].X - boundsItem.MinX;
             var offsetY = offsets[index].Y - boundsItem.MinY;
-            AddTranslatedEntities(combinedEntities, entitySections[index], offsetX, offsetY);
+            var sourceEntities = index == 0
+                ? entitySections[index]
+                : RemapEntityHandles(entitySections[index], ref nextHandle);
+            AddTranslatedEntities(combinedEntities, sourceEntities, offsetX, offsetY);
         }
         baseLines.RemoveRange(start, end - start);
         baseLines.InsertRange(start, combinedEntities);
         if (rowLabelWidth > 0)
-            AddRowLabels(baseLines, bounds, offsets, rowLabels!);
+            AddRowLabels(baseLines, bounds, offsets, rowLabels!, infoLayerName);
         if (centerLabels is not null)
-            AddCenterLabels(baseLines, bounds, offsets, centerLabels);
+            AddCenterLabels(baseLines, bounds, offsets, centerLabels, infoLayerName);
         if (partNumberLabels is not null)
-            AddPartNumberLabels(baseLines, bounds, offsets, partNumberLabels);
+            AddPartNumberLabels(baseLines, bounds, offsets, partNumberLabels, partNumberLayerName);
         ApplyLayerColors(baseLines, layerColors);
+        NormalizeOutputTables(baseLines, ref nextHandle);
+        EnsureEntityHandles(baseLines, ref nextHandle);
+        SetHeaderHandseed(baseLines, nextHandle);
         if (!ValidateDxfLines(baseLines))
             throw new InvalidDataException("DXF gộp không hợp lệ sau khi ghép.");
         WriteAtomically(outputPath, baseLines);
-        return warnings.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return BuildLayerWarnings(warnings);
+    }
+
+    private static IReadOnlyList<DxfLayerRecord> AssignFreshLayerRecordHandles(
+        IEnumerable<DxfLayerRecord> layerRecords,
+        string baseSourcePath,
+        ref ulong nextHandle)
+    {
+        var normalizedRecords = new List<DxfLayerRecord>();
+        foreach (var record in layerRecords)
+        {
+            var recordLines = record.Lines.ToList();
+            var handleIndex = FindFirstGroupCode(recordLines, 2, recordLines.Count, "5");
+            if (handleIndex >= 0
+                && string.Equals(record.SourcePath, baseSourcePath, StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedRecords.Add(record);
+                continue;
+            }
+
+            var handle = AllocateHandle(ref nextHandle);
+            if (handleIndex < 0)
+                recordLines.InsertRange(2, new[] { "5", handle });
+            else
+                recordLines[handleIndex + 1] = handle;
+            normalizedRecords.Add(record with { Lines = recordLines });
+        }
+        return normalizedRecords;
+    }
+
+    private static List<string> RemapEntityHandles(IReadOnlyList<string> entities, ref ulong nextHandle)
+    {
+        var entityRanges = GetEntityRanges(entities);
+        var remappedEntities = new List<List<string>>(entityRanges.Count);
+        var handlesBySource = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (start, end) in entityRanges)
+        {
+            var entity = entities.Skip(start).Take(end - start).ToList();
+            var handleValueIndex = -1;
+            for (var index = 2; index < entity.Count - 1; index += 2)
+            {
+                if (entity[index].Trim() != "5")
+                    continue;
+                if (handleValueIndex >= 0)
+                    throw new InvalidDataException("DXF nguồn có entity chứa nhiều handle.");
+                handleValueIndex = index + 1;
+            }
+
+            var newHandle = AllocateHandle(ref nextHandle);
+            if (handleValueIndex >= 0)
+            {
+                var oldHandle = entity[handleValueIndex].Trim();
+                if (!handlesBySource.TryAdd(oldHandle, newHandle))
+                    throw new InvalidDataException($"DXF nguồn có handle entity trùng lặp: {oldHandle}.");
+                entity[handleValueIndex] = newHandle;
+            }
+            else
+            {
+                entity.InsertRange(2, new[] { "5", newHandle });
+            }
+            remappedEntities.Add(entity);
+        }
+
+        foreach (var entity in remappedEntities)
+        {
+            for (var index = 2; index < entity.Count - 1; index += 2)
+            {
+                if (!int.TryParse(entity[index].Trim(), NumberStyles.Integer, Invariant, out var code)
+                    || !IsHandleReferenceCode(code))
+                    continue;
+                var referencedHandle = entity[index + 1].Trim();
+                if (handlesBySource.TryGetValue(referencedHandle, out var mappedHandle))
+                    entity[index + 1] = mappedHandle;
+            }
+        }
+
+        return remappedEntities.SelectMany(entity => entity).ToList();
+    }
+
+    private static List<(int Start, int End)> GetEntityRanges(IReadOnlyList<string> lines)
+    {
+        var ranges = new List<(int Start, int End)>();
+        var entityStart = -1;
+        for (var index = 0; index < lines.Count - 1; index += 2)
+        {
+            if (lines[index].Trim() != "0")
+                continue;
+            if (entityStart >= 0)
+                ranges.Add((entityStart, index));
+            entityStart = index;
+        }
+        if (entityStart >= 0)
+            ranges.Add((entityStart, lines.Count));
+        return ranges;
+    }
+
+    private static bool IsHandleReferenceCode(int code) =>
+        code is >= 330 and <= 369
+            or >= 390 and <= 399
+            or 1005;
+
+    private static ulong GetNextAvailableHandle(IReadOnlyList<string> lines)
+    {
+        ulong maximumHandle = 0;
+        var hasHandle = false;
+        var handseed = 0UL;
+        var section = string.Empty;
+
+        for (var index = 0; index < lines.Count - 1; index += 2)
+        {
+            var codeText = lines[index].Trim();
+            var value = lines[index + 1].Trim();
+            if (codeText == "0" && value.Equals("SECTION", StringComparison.OrdinalIgnoreCase)
+                && index + 3 < lines.Count && lines[index + 2].Trim() == "2")
+            {
+                section = lines[index + 3].Trim();
+                continue;
+            }
+            if (codeText == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            {
+                section = string.Empty;
+                continue;
+            }
+
+            if (section.Equals("HEADER", StringComparison.OrdinalIgnoreCase)
+                && codeText == "9" && value.Equals("$HANDSEED", StringComparison.OrdinalIgnoreCase)
+                && index + 3 < lines.Count && lines[index + 2].Trim() == "5")
+            {
+                handseed = ParseHandleValue(lines[index + 3]);
+            }
+
+            if (codeText is not ("5" or "105"))
+                continue;
+            var handle = ParseHandleValue(value);
+            maximumHandle = Math.Max(maximumHandle, handle);
+            hasHandle = true;
+        }
+
+        if (handseed > maximumHandle)
+            return handseed;
+        if (!hasHandle && handseed == 0)
+            return 1;
+        return checked(maximumHandle + 1);
+    }
+
+    private static ulong ParseHandleValue(string value)
+    {
+        if (!ulong.TryParse(value.Trim(), NumberStyles.HexNumber, Invariant, out var handle))
+            throw new InvalidDataException($"Handle DXF không hợp lệ: '{value}'.");
+        return handle;
+    }
+
+    private static string AllocateHandle(ref ulong nextHandle)
+    {
+        var handle = nextHandle.ToString("X", Invariant);
+        nextHandle = checked(nextHandle + 1);
+        return handle;
+    }
+
+    private static void NormalizeOutputTables(List<string> lines, ref ulong nextHandle)
+    {
+        NormalizeTableHeaders(lines, ref nextHandle);
+        NormalizeSymbolTableRecords(lines, "LAYER", "LAYER", "AcDbLayerTableRecord", ref nextHandle);
+        NormalizeSymbolTableRecords(lines, "STYLE", "STYLE", "AcDbTextStyleTableRecord", ref nextHandle);
+        NormalizeMissingTableRecordHandles(lines, ref nextHandle);
+        NormalizeTableRecordCounts(lines);
+    }
+
+    private static void NormalizeTableHeaders(List<string> lines, ref ulong nextHandle)
+    {
+        foreach (var table in GetTableRanges(lines).OrderByDescending(table => table.Start))
+        {
+            var headerEnd = table.RecordsStart;
+
+            var handleIndex = FindFirstGroupCode(lines, table.Start + 2, headerEnd, "5");
+            if (handleIndex < 0)
+            {
+                lines.InsertRange(table.Start + 4, new[] { "5", AllocateHandle(ref nextHandle) });
+                headerEnd += 2;
+            }
+
+            var ownerIndex = FindFirstGroupCode(lines, table.Start + 2, headerEnd, "330");
+            if (ownerIndex < 0)
+            {
+                handleIndex = FindFirstGroupCode(lines, table.Start + 2, headerEnd, "5");
+                lines.InsertRange(handleIndex + 2, new[] { "330", "0" });
+                headerEnd += 2;
+            }
+
+            var subclassIndexes = FindGroupCodeIndexes(lines, table.Start + 2, headerEnd, "100");
+            var hasSymbolTableSubclass = subclassIndexes.Any(index =>
+                lines[index + 1].Trim().Equals("AcDbSymbolTable", StringComparison.OrdinalIgnoreCase));
+            if (!hasSymbolTableSubclass)
+            {
+                ownerIndex = FindFirstGroupCode(lines, table.Start + 2, headerEnd, "330");
+                lines.InsertRange(ownerIndex + 2, new[] { "100", "AcDbSymbolTable" });
+            }
+        }
+    }
+
+    private static void NormalizeSymbolTableRecords(
+        List<string> lines,
+        string tableName,
+        string recordType,
+        string recordSubclass,
+        ref ulong nextHandle)
+    {
+        if (!TryFindTableRange(lines, tableName, out var tableStart, out _, out var recordsStart, out var recordsEnd))
+            return;
+
+        var tableHeaderEnd = recordsStart;
+        var tableHandleIndex = FindFirstGroupCode(lines, tableStart + 2, tableHeaderEnd, "5");
+        if (tableHandleIndex < 0)
+            throw new InvalidDataException($"DXF table '{tableName}' không có handle.");
+        var tableHandle = lines[tableHandleIndex + 1].Trim();
+
+        var records = new List<List<string>>();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var start = recordsStart; start < recordsEnd;)
+        {
+            if (lines[start].Trim() != "0")
+                throw new InvalidDataException($"DXF table '{tableName}' có record không hợp lệ.");
+
+            var end = start + 2;
+            while (end < recordsEnd && lines[end].Trim() != "0")
+                end += 2;
+            var record = lines.GetRange(start, end - start);
+            if (!record[1].Trim().Equals(recordType, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"DXF table '{tableName}' có record loại không mong đợi.");
+
+            var name = FindRecordValue(record, "2");
+            if (!string.IsNullOrWhiteSpace(name) && names.Add(name))
+                records.Add(NormalizeSymbolTableRecord(record, tableHandle, recordSubclass, ref nextHandle));
+            start = end;
+        }
+
+        lines.RemoveRange(recordsStart, recordsEnd - recordsStart);
+        var replacement = records.SelectMany(record => record).ToList();
+        lines.InsertRange(recordsStart, replacement);
+        UpdateTableRecordCount(lines, tableStart, recordsStart, records.Count);
+    }
+
+    private static List<string> NormalizeSymbolTableRecord(
+        List<string> record,
+        string tableHandle,
+        string recordSubclass,
+        ref ulong nextHandle)
+    {
+        var handleIndex = FindFirstGroupCode(record, 2, record.Count, "5");
+        if (handleIndex < 0)
+        {
+            record.InsertRange(2, new[] { "5", AllocateHandle(ref nextHandle) });
+        }
+        else
+        {
+            _ = ParseHandleValue(record[handleIndex + 1]);
+        }
+
+        var ownerIndex = FindFirstGroupCode(record, 2, record.Count, "330");
+        if (ownerIndex < 0)
+        {
+            handleIndex = FindFirstGroupCode(record, 2, record.Count, "5");
+            record.InsertRange(handleIndex + 2, new[] { "330", tableHandle });
+        }
+        else
+        {
+            record[ownerIndex + 1] = tableHandle;
+        }
+
+        var subclassIndexes = FindGroupCodeIndexes(record, 2, record.Count, "100");
+        var symbolTableSubclassIndex = subclassIndexes.FirstOrDefault(index =>
+            record[index + 1].Trim().Equals("AcDbSymbolTableRecord", StringComparison.OrdinalIgnoreCase), -1);
+        var recordSubclassIndex = subclassIndexes.FirstOrDefault(index =>
+            record[index + 1].Trim().Equals(recordSubclass, StringComparison.OrdinalIgnoreCase), -1);
+        if (symbolTableSubclassIndex < 0)
+        {
+            ownerIndex = FindFirstGroupCode(record, 2, record.Count, "330");
+            record.InsertRange(ownerIndex + 2, new[] { "100", "AcDbSymbolTableRecord" });
+            symbolTableSubclassIndex = ownerIndex + 2;
+        }
+        if (recordSubclassIndex < 0)
+            record.InsertRange(symbolTableSubclassIndex + 2, new[] { "100", recordSubclass });
+
+        return record;
+    }
+
+    private static void NormalizeMissingTableRecordHandles(List<string> lines, ref ulong nextHandle)
+    {
+        var missing = new List<(int Start, string HandleCode)>();
+        foreach (var table in GetTableRanges(lines))
+        {
+            for (var start = table.RecordsStart; start < table.End;)
+            {
+                if (lines[start].Trim() != "0")
+                    throw new InvalidDataException($"DXF table '{table.Name}' có record không hợp lệ.");
+                var end = start + 2;
+                while (end < table.End && lines[end].Trim() != "0")
+                    end += 2;
+
+                var handleCode = lines[start + 1].Trim().Equals("DIMSTYLE", StringComparison.OrdinalIgnoreCase)
+                    ? "105"
+                    : "5";
+                if (FindFirstGroupCode(lines, start + 2, end, handleCode) < 0)
+                    missing.Add((start, handleCode));
+                start = end;
+            }
+        }
+
+        foreach (var record in missing.OrderByDescending(record => record.Start))
+            lines.InsertRange(record.Start + 2, new[] { record.HandleCode, AllocateHandle(ref nextHandle) });
+    }
+
+    private static void NormalizeTableRecordCounts(List<string> lines)
+    {
+        foreach (var table in GetTableRanges(lines).OrderByDescending(table => table.Start))
+        {
+            var count = 0;
+            for (var index = table.RecordsStart; index < table.End; index += 2)
+                if (lines[index].Trim() == "0")
+                    count++;
+            UpdateTableRecordCount(lines, table.Start, table.RecordsStart, count);
+        }
+    }
+
+    private static List<(string Name, int Start, int RecordsStart, int End)> GetTableRanges(List<string> lines)
+    {
+        var tables = new List<(string Name, int Start, int RecordsStart, int End)>();
+        if (!TryFindSectionRange(lines, "TABLES", out var tablesStart, out var tablesEnd))
+            return tables;
+
+        for (var index = tablesStart; index < tablesEnd - 3; index += 2)
+        {
+            if (lines[index].Trim() != "0"
+                || !lines[index + 1].Trim().Equals("TABLE", StringComparison.OrdinalIgnoreCase)
+                || lines[index + 2].Trim() != "2")
+                continue;
+
+            var tableEnd = FindEndTab(lines, index);
+            if (tableEnd < 0 || tableEnd > tablesEnd)
+                throw new InvalidDataException("DXF table thiếu ENDTAB.");
+            var recordsStart = index + 2;
+            while (recordsStart < tableEnd && lines[recordsStart].Trim() != "0")
+                recordsStart += 2;
+            tables.Add((lines[index + 3].Trim(), index, recordsStart, tableEnd));
+            index = tableEnd;
+        }
+        return tables;
+    }
+
+    private static int FindFirstGroupCode(List<string> lines, int start, int end, string code)
+    {
+        for (var index = start; index < end - 1; index += 2)
+            if (lines[index].Trim() == code)
+                return index;
+        return -1;
+    }
+
+    private static List<int> FindGroupCodeIndexes(List<string> lines, int start, int end, string code)
+    {
+        var indexes = new List<int>();
+        for (var index = start; index < end - 1; index += 2)
+            if (lines[index].Trim() == code)
+                indexes.Add(index);
+        return indexes;
+    }
+
+    private static string? FindRecordValue(List<string> record, string code)
+    {
+        var index = FindFirstGroupCode(record, 2, record.Count, code);
+        return index < 0 ? null : record[index + 1].Trim();
+    }
+
+    private static void EnsureEntityHandles(List<string> lines, ref ulong nextHandle)
+    {
+        if (!TryFindEntitiesRange(lines, out var entitiesStart, out var entitiesEnd))
+            throw new InvalidDataException("Không tìm thấy ENTITIES để kiểm tra handle.");
+
+        var existingHandles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var section = string.Empty;
+        var skipHandseedValue = false;
+        for (var index = 0; index < lines.Count - 1; index += 2)
+        {
+            var code = lines[index].Trim();
+            var value = lines[index + 1].Trim();
+            if (code == "0" && value.Equals("SECTION", StringComparison.OrdinalIgnoreCase)
+                && index + 3 < lines.Count && lines[index + 2].Trim() == "2")
+            {
+                section = lines[index + 3].Trim();
+                continue;
+            }
+            if (code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            {
+                section = string.Empty;
+                continue;
+            }
+            if (section.Equals("HEADER", StringComparison.OrdinalIgnoreCase)
+                && code == "9" && value.Equals("$HANDSEED", StringComparison.OrdinalIgnoreCase))
+            {
+                skipHandseedValue = true;
+                continue;
+            }
+            if (skipHandseedValue)
+            {
+                skipHandseedValue = false;
+                continue;
+            }
+            if (section.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase) || code is not ("5" or "105"))
+                continue;
+            var handle = value.ToUpperInvariant();
+            if (!existingHandles.Add(handle))
+                throw new InvalidDataException($"DXF gộp có handle trùng ngoài ENTITIES: {handle}.");
+        }
+
+        var entityRanges = GetEntityRanges(lines.Skip(entitiesStart).Take(entitiesEnd - entitiesStart).ToArray())
+            .Select(range => (Start: range.Start + entitiesStart, End: range.End + entitiesStart))
+            .ToArray();
+        for (var rangeIndex = entityRanges.Length - 1; rangeIndex >= 0; rangeIndex--)
+        {
+            var (start, end) = entityRanges[rangeIndex];
+            var handleValueIndex = -1;
+            for (var index = start + 2; index < end - 1; index += 2)
+            {
+                if (lines[index].Trim() != "5")
+                    continue;
+                if (handleValueIndex >= 0)
+                    throw new InvalidDataException("DXF gộp có entity chứa nhiều handle.");
+                handleValueIndex = index + 1;
+            }
+
+            if (handleValueIndex < 0)
+            {
+                var newHandle = AllocateHandle(ref nextHandle);
+                lines.InsertRange(start + 2, new[] { "5", newHandle });
+                if (!existingHandles.Add(newHandle))
+                    throw new InvalidDataException($"DXF gộp có handle trùng: {newHandle}.");
+                continue;
+            }
+
+            var handle = lines[handleValueIndex].Trim().ToUpperInvariant();
+            _ = ParseHandleValue(handle);
+            if (!existingHandles.Add(handle))
+                throw new InvalidDataException($"DXF gộp có handle trùng: {handle}.");
+        }
+    }
+
+    private static void SetHeaderHandseed(List<string> lines, ulong nextHandle)
+    {
+        if (!TryFindSectionRange(lines, "HEADER", out _, out var headerEnd))
+            throw new InvalidDataException("Không tìm thấy HEADER để cập nhật $HANDSEED.");
+
+        var value = Math.Max(nextHandle, GetNextAvailableHandle(lines)).ToString("X", Invariant);
+        for (var index = 0; index < headerEnd - 1; index += 2)
+        {
+            if (lines[index].Trim() != "9"
+                || !lines[index + 1].Trim().Equals("$HANDSEED", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (index + 3 >= headerEnd || lines[index + 2].Trim() != "5")
+                throw new InvalidDataException("$HANDSEED trong HEADER có cấu trúc không hợp lệ.");
+            lines[index + 3] = value;
+            return;
+        }
+
+        lines.InsertRange(headerEnd, new[] { "9", "$HANDSEED", "5", value });
+    }
+
+    private static IReadOnlyList<string> BuildLayerWarnings(IReadOnlyCollection<string> conflicts)
+    {
+        if (conflicts.Count == 0)
+            return Array.Empty<string>();
+
+        var layerNames = conflicts.Select(warning =>
+        {
+            var start = warning.IndexOf('\'') + 1;
+            var end = warning.IndexOf('\'', start);
+            return start > 0 && end > start ? warning[start..end] : warning;
+        }).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+        var examples = string.Join(", ", layerNames.Take(12));
+        if (layerNames.Length > 12)
+            examples += $", ... (+{layerNames.Length - 12})";
+        return new[]
+        {
+            $"{layerNames.Length} layer có định nghĩa khác nhau giữa các DXF nguồn; file gộp giữ định nghĩa đầu tiên. Layer: {examples}."
+        };
     }
 
     public static void ApplyLayerColors(List<string> lines, IReadOnlyDictionary<string, string>? layerColors)
@@ -601,9 +1388,10 @@ public sealed class DxfProcessor
         List<string> lines,
         IReadOnlyList<(double MinX, double MinY, double MaxX, double MaxY)> bounds,
         IReadOnlyList<(double X, double Y)> offsets,
-        IReadOnlyList<string> rowLabels)
+        IReadOnlyList<string> rowLabels,
+        string infoLayerName)
     {
-        EnsureLayerRecord(lines, "DXF_INFO", 7);
+        EnsureLayerRecord(lines, infoLayerName, 7);
         if (!TryFindEntitiesRange(lines, out var _, out var entitiesEnd))
             throw new InvalidDataException("Không tìm thấy ENTITIES để chèn nhãn vật tư.");
 
@@ -621,8 +1409,8 @@ public sealed class DxfProcessor
 
             var labelLines = rowLabels[index].Split('\n');
             var centerY = rowY + rowHeight / 2;
-            AddTextEntity(labels, labelLines[0], 0, centerY + RowLabelLineGap / 2, RowLabelTextHeight);
-            AddTextEntity(labels, labelLines[1], 0, centerY - RowLabelLineGap / 2, RowLabelTextHeight);
+            AddTextEntity(labels, labelLines[0], 0, centerY + RowLabelLineGap / 2, RowLabelTextHeight, infoLayerName);
+            AddTextEntity(labels, labelLines[1], 0, centerY - RowLabelLineGap / 2, RowLabelTextHeight, infoLayerName);
             index = rowEnd;
         }
 
@@ -633,9 +1421,10 @@ public sealed class DxfProcessor
         List<string> lines,
         IReadOnlyList<(double MinX, double MinY, double MaxX, double MaxY)> bounds,
         IReadOnlyList<(double X, double Y)> offsets,
-        IReadOnlyList<string> centerLabels)
+        IReadOnlyList<string> centerLabels,
+        string infoLayerName)
     {
-        EnsureLayerRecord(lines, "DXF_INFO", 7);
+        EnsureLayerRecord(lines, infoLayerName, 7);
         if (!TryFindEntitiesRange(lines, out var _, out var entitiesEnd))
             throw new InvalidDataException("Không tìm thấy ENTITIES để chèn nhãn tâm part.");
 
@@ -649,7 +1438,7 @@ public sealed class DxfProcessor
             var text = centerLabels[index];
             var textHeight = CalculateCenterTextHeight(width, height, text);
             var textWidth = textHeight * 0.6 * text.Length;
-            AddTextEntity(labels, text, centerX - textWidth / 2, centerY, textHeight);
+            AddTextEntity(labels, text, centerX - textWidth / 2, centerY, textHeight, infoLayerName);
         }
         lines.InsertRange(entitiesEnd, labels);
     }
@@ -658,9 +1447,11 @@ public sealed class DxfProcessor
         List<string> lines,
         IReadOnlyList<(double MinX, double MinY, double MaxX, double MaxY)> bounds,
         IReadOnlyList<(double X, double Y)> offsets,
-        IReadOnlyList<string> partNumberLabels)
+        IReadOnlyList<string> partNumberLabels,
+        string partNumberLayerName)
     {
-        EnsureLayerRecord(lines, "DXF_INFO", 7);
+        EnsureLayerRecord(lines, partNumberLayerName, 1);
+        EnsureTextStyle(lines, "Text_Mark_CNC");
         if (!TryFindEntitiesRange(lines, out var _, out var entitiesEnd))
             throw new InvalidDataException("Không tìm thấy ENTITIES để chèn Part Number dưới chi tiết.");
 
@@ -674,7 +1465,8 @@ public sealed class DxfProcessor
             var textWidth = textHeight * 0.6 * text.Length;
             var centerX = offsets[index].X + width / 2;
             var baselineY = offsets[index].Y - PartNumberLabelGap - textHeight;
-            AddTextEntity(labels, text, centerX - textWidth / 2, baselineY, textHeight);
+            AddTextEntity(labels, text, centerX - textWidth / 2, baselineY, textHeight,
+                partNumberLayerName, "Text_Mark_CNC");
         }
         lines.InsertRange(entitiesEnd, labels);
     }
@@ -692,13 +1484,24 @@ public sealed class DxfProcessor
         return Math.Clamp(height, 1.0, CenterLabelMaxHeight);
     }
 
-    private static void AddTextEntity(List<string> destination, string text, double x, double y, double height)
+    private static void AddTextEntity(
+        List<string> destination,
+        string text,
+        double x,
+        double y,
+        double height,
+        string layerName = "DXF_INFO",
+        string? styleName = null)
     {
         destination.AddRange(new[]
         {
-            "0", "TEXT", "8", "DXF_INFO", "10", x.ToString("0.####", Invariant), "20", y.ToString("0.####", Invariant),
+            "0", "TEXT", "100", "AcDbEntity", "8", layerName, "100", "AcDbText",
+            "10", x.ToString("0.####", Invariant), "20", y.ToString("0.####", Invariant),
             "30", "0", "40", height.ToString("0.####", Invariant), "1", text
         });
+        if (!string.IsNullOrWhiteSpace(styleName))
+            destination.AddRange(new[] { "7", styleName });
+        destination.AddRange(new[] { "100", "AcDbText" });
     }
 
     private static void EnsureLayerRecord(List<string> lines, string layerName, int colorIndex)
@@ -706,8 +1509,27 @@ public sealed class DxfProcessor
         var layerRecord = new[] { "0", "LAYER", "2", layerName, "70", "0", "62", colorIndex.ToString(Invariant), "6", "CONTINUOUS" };
         if (TryFindLayerTable(lines, out var tableStart, out var tableEnd, out var recordsStart, out var recordsEnd))
         {
-            if (GetLayerRecords(lines, string.Empty).Any(record => record.Name.Equals(layerName, StringComparison.OrdinalIgnoreCase)))
+            for (var recordStart = recordsStart; recordStart < recordsEnd - 1; recordStart += 2)
+            {
+                if (lines[recordStart].Trim() != "0"
+                    || !lines[recordStart + 1].Trim().Equals("LAYER", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var recordEnd = recordStart + 2;
+                while (recordEnd < recordsEnd && lines[recordEnd].Trim() != "0")
+                    recordEnd += 2;
+                var recordName = GetLayerRecordName(lines.GetRange(recordStart, recordEnd - recordStart));
+                if (!string.Equals(recordName, layerName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                for (var property = recordStart + 2; property < recordEnd - 1; property += 2)
+                {
+                    if (lines[property].Trim() != "62")
+                        continue;
+                    lines[property + 1] = colorIndex.ToString(Invariant);
+                    return;
+                }
+                lines.InsertRange(recordEnd, new[] { "62", colorIndex.ToString(Invariant) });
                 return;
+            }
             lines.InsertRange(tableEnd, layerRecord);
             UpdateLayerTableCount(lines, tableStart, recordsStart, CountLayerRecords(lines, recordsStart, recordsEnd + layerRecord.Length));
             return;
@@ -736,8 +1558,22 @@ public sealed class DxfProcessor
         int sheetsPerRow,
         IReadOnlyList<string>? groupKeys = null,
         double rowLabelWidth = 0)
+        => CalculateOffsets(bounds, spacing, spacing, orientation, sheetsPerRow, groupKeys, rowLabelWidth);
+
+    public static IReadOnlyList<(double X, double Y)> CalculateOffsets(
+        IReadOnlyList<(double MinX, double MinY, double MaxX, double MaxY)> bounds,
+        double spacingX,
+        double spacingY,
+        string orientation,
+        int sheetsPerRow,
+        IReadOnlyList<string>? groupKeys = null,
+        double rowLabelWidth = 0)
     {
         ArgumentNullException.ThrowIfNull(bounds);
+        if (!double.IsFinite(spacingX) || spacingX < 0)
+            throw new ArgumentOutOfRangeException(nameof(spacingX));
+        if (!double.IsFinite(spacingY) || spacingY < 0)
+            throw new ArgumentOutOfRangeException(nameof(spacingY));
         if (groupKeys is not null && groupKeys.Count != bounds.Count)
             throw new ArgumentException("Số khóa nhóm phải bằng số DXF.", nameof(groupKeys));
         if (!double.IsFinite(rowLabelWidth) || rowLabelWidth < 0)
@@ -752,7 +1588,7 @@ public sealed class DxfProcessor
             for (var index = 0; index < bounds.Count; index++)
             {
                 offsets.Add((0, y));
-                y += bounds[index].MaxY - bounds[index].MinY + spacing;
+                y += bounds[index].MaxY - bounds[index].MinY + spacingY;
             }
             return offsets;
         }
@@ -764,7 +1600,7 @@ public sealed class DxfProcessor
             for (var index = 0; index < bounds.Count; index++)
             {
                 offsets.Add((x, 0));
-                x += bounds[index].MaxX - bounds[index].MinX + spacing;
+                x += bounds[index].MaxX - bounds[index].MinX + spacingX;
             }
             return offsets;
         }
@@ -783,14 +1619,14 @@ public sealed class DxfProcessor
             if (index > 0 && (groupChanged || rowSheetCount >= sheetsPerRow))
             {
                 rowX = rowLabelWidth;
-                rowY += rowHeight + spacing;
+                rowY += rowHeight + spacingY;
                 rowHeight = 0;
                 rowSheetCount = 0;
             }
             var width = bounds[index].MaxX - bounds[index].MinX;
             var height = bounds[index].MaxY - bounds[index].MinY;
             offsets.Add((rowX, rowY));
-            rowX += width + spacing;
+            rowX += width + spacingX;
             rowHeight = Math.Max(rowHeight, height);
             rowSheetCount++;
         }
@@ -846,15 +1682,32 @@ public sealed class DxfProcessor
 
     private static bool LayerRecordsMatch(IReadOnlyList<string> first, IReadOnlyList<string> second)
     {
-        if (first.Count != second.Count)
+        var firstProperties = GetLayerRecordProperties(first);
+        var secondProperties = GetLayerRecordProperties(second);
+        if (firstProperties.Count != secondProperties.Count)
             return false;
-        for (var index = 0; index < first.Count; index += 2)
+        for (var index = 0; index < firstProperties.Count; index++)
         {
-            if (!string.Equals(first[index].Trim(), second[index].Trim(), StringComparison.OrdinalIgnoreCase)
-                || !string.Equals(first[index + 1].Trim(), second[index + 1].Trim(), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(firstProperties[index].Code, secondProperties[index].Code, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(firstProperties[index].Value, secondProperties[index].Value, StringComparison.OrdinalIgnoreCase))
                 return false;
         }
         return true;
+    }
+
+    private static List<(string Code, string Value)> GetLayerRecordProperties(IReadOnlyList<string> record)
+    {
+        var properties = new List<(string Code, string Value)>();
+        for (var index = 2; index < record.Count - 1; index += 2)
+        {
+            var code = record[index].Trim();
+            if (int.TryParse(code, NumberStyles.Integer, Invariant, out var numericCode)
+                && (numericCode == 5 || numericCode is >= 330 and <= 369
+                    or >= 390 and <= 399 or 1005))
+                continue;
+            properties.Add((code, record[index + 1].Trim()));
+        }
+        return properties;
     }
 
     private static void MergeLayerRecords(List<string> destination, IEnumerable<DxfLayerRecord> layerRecords)
@@ -1069,6 +1922,8 @@ public sealed class DxfProcessor
 public sealed record DxfProcessOptions(string DxfOptions, string BendMode, double BendUpLen, double BendUpInset,
     double BendDownLen, double BendDownInset, bool AddInfoText, string TextAlignment, double TextHeight,
     double TextLineGap, double TextYOffset, IReadOnlyCollection<string>? ExcludedLayers = null,
-    IReadOnlyDictionary<string, string>? LayerColors = null);
+    IReadOnlyDictionary<string, string>? LayerColors = null,
+    string InfoLayerName = "DXF_INFO", string PartNumberLayerName = "TEXT_MARK",
+    bool InsertTextMarkAtCenter = false);
 
 public sealed record DxfProcessResult(int BendLinesProcessed, int TextEntitiesAdded, bool Valid);

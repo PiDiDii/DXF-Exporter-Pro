@@ -45,7 +45,7 @@
 | Form | Bằng chứng cấu hình tĩnh | Tình trạng quan sát |
 |---|---|---|
 | `ConvertStepForm` | 680×460, sizable, minimum 620×420; nội dung scroll; có `NumericUpDown` cho tolerance. | Không chạy Preview. DPI, font lớn, chuỗi lọc dài và vị trí control chưa xác minh; chưa có ảnh. |
-| `DxfExportForm` | 740×800, sizable, minimum 740×760; có vùng nội dung scroll và tùy chọn DXF/TEXT trong cùng cửa sổ. | Không chạy Preview. Cắt nội dung, tooltip và co giãn ở màn hình nhỏ chưa xác minh; chưa có ảnh. |
+| `DxfExportForm` | 740×800, sizable, minimum 740×760; hai tùy chọn gộp nằm ở cột trái, các điều khiển bố cục gộp ở cột phải với năm hàng; tùy chọn DXF/TEXT cùng cửa sổ. | Build Preview thành công; chưa xác minh trực quan DPI và co giãn ở màn hình nhỏ. |
 | `OperationProgressForm` | 500×260, `FixedDialog`; label `AutoEllipsis`; progress bar 0–100; owner HWND bị khóa tạm trong message pump. | Không thử chuỗi stage/item dài hoặc hủy trên Preview; DPI/owner thực tế chưa xác minh; chưa có ảnh. |
 | `PreflightReviewForm` | 820×480, minimum 700×420, sizable; `SplitContainer` distance 170, panel min 120/90; bảng và ListBox dock Fill. | Không thử danh sách rỗng/200 dòng/cảnh báo dài; splitter ở min size và DPI chưa xác minh; chưa có ảnh. |
 | `BomForm` | ClientSize cố định 760×680, không phóng to/thu nhỏ; file mẫu/thư mục ở phía trên, bảng mapping bên trái dùng DataGridView với một hàng cho mỗi trường, cấu hình tên dự án/ngày/dòng bắt đầu bên phải; loại trường Nhà cung cấp. | Chưa mở Preview để kiểm tra căn chỉnh trực quan, DPI, font lớn hoặc đường dẫn dài; chưa có ảnh. |

@@ -8,9 +8,9 @@ internal sealed class BulkIPropertyPreviewForm : Form
 {
     public BulkIPropertyPreviewForm()
     {
-        Text = "Xem trước - Sửa Property hàng loạt";
+        Text = "Xem trước - Sửa thuộc tính hàng loạt";
         StartPosition = FormStartPosition.CenterParent;
-        MinimumSize = new Size(1120, 740);
+        MinimumSize = new Size(1280, 740);
         Size = new Size(1360, 860);
         PreviewUi.Initialize(this);
 
@@ -21,11 +21,11 @@ internal sealed class BulkIPropertyPreviewForm : Form
             RowCount = 5,
             Padding = new Padding(10)
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 126));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 184));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 140));
 
         var toolbar = new FlowLayoutPanel
         {
@@ -36,55 +36,63 @@ internal sealed class BulkIPropertyPreviewForm : Form
         };
         AddDisabledButton(toolbar, "Tải lại");
         AddDisabledButton(toolbar, "Cột hiển thị ▾");
-        toolbar.Controls.Add(FieldLabel("Lọc:"));
-        toolbar.Controls.Add(new TextBox { Width = 180, Text = "Khung" });
-        toolbar.Controls.Add(FieldLabel("Loại:"));
-        toolbar.Controls.Add(new ComboBox
+        var filterLabel = FieldLabel("Lọc:");
+        filterLabel.Width = 42;
+        toolbar.Controls.Add(filterLabel);
+        var previewFilter = new TextBox { Width = 144, Text = "Khung" };
+        UiStyles.ConfigureFixedControl(previewFilter, 28);
+        toolbar.Controls.Add(previewFilter);
+        var kindLabel = FieldLabel("Loại:");
+        kindLabel.Width = 42;
+        toolbar.Controls.Add(kindLabel);
+        var previewKind = new ComboBox
         {
-            Width = 110,
+            Width = 144,
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Items = { "Tất cả", "Assembly", "Part", "Sheet Metal", "Thư viện" },
+            Items = { "Tất cả", "Cụm lắp ráp", "Chi tiết", "Tấm kim loại", "Thư viện" },
             SelectedIndex = 0
-        });
-        AddDisabledButton(toolbar, "Tick hàng đang hiện");
-        AddDisabledButton(toolbar, "Bỏ tick tất cả");
+        };
+        UiStyles.ConfigureFixedControl(previewKind, 28);
+        toolbar.Controls.Add(previewKind);
+        AddDisabledButton(toolbar, "Chọn hàng hiện");
+        AddDisabledButton(toolbar, "Bỏ chọn tất cả");
         DisableInputs(toolbar);
         root.Controls.Add(toolbar, 0, 0);
 
         var renameGroup = new GroupBox
         {
-            Text = "Đổi tên Part Number theo phân cấp lắp ráp",
+            Text = "Đổi mã chi tiết theo cấp lắp ráp",
             Dock = DockStyle.Fill,
-            Padding = new Padding(10, 8, 10, 6),
-            Margin = new Padding(0, 0, 0, 4)
+            Padding = new Padding(8, 4, 8, 2),
+            Margin = new Padding(0, 0, 0, 2)
         };
-        var renameGrid = CreateGrid(5, 2);
+        var renameGrid = CreateGrid(6, 1);
         renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 62));
+        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
         renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));
         renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        renameGrid.Controls.Add(FieldLabel("Prefix:"), 0, 0);
-        renameGrid.Controls.Add(new TextBox { Dock = DockStyle.Fill, Text = "LV3" }, 1, 0);
-        renameGrid.Controls.Add(FieldLabel("Số chữ số hậu tố:"), 2, 0);
-        renameGrid.Controls.Add(new NumericUpDown
+        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 144));
+        renameGrid.Controls.Add(FieldLabel("Tiền tố:"), 0, 0);
+        var prefix = new TextBox { Text = "LV3", Width = 150 };
+        UiStyles.ConfigureFixedControl(prefix, 28);
+        prefix.Margin = new Padding(0, 18, 12, 18);
+        renameGrid.Controls.Add(prefix, 1, 0);
+        renameGrid.Controls.Add(PreviewCheckBox("Ghi mới hoàn toàn (bỏ qua mã hiện có)", 18), 2, 0);
+        renameGrid.Controls.Add(FieldLabel("Số chữ số hậu tố:"), 3, 0);
+        var digits = new NumericUpDown
         {
             Minimum = 1,
             Maximum = 8,
             Value = 2,
-            Width = 68,
-            Anchor = AnchorStyles.Left
-        }, 3, 0);
-        var overwrite = new CheckBox
-        {
-            Text = "Ghi mới hoàn toàn (bỏ qua mã hiện có)",
-            AutoSize = false,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft
+            Width = 68
         };
-        renameGrid.Controls.Add(overwrite, 0, 1);
-        renameGrid.SetColumnSpan(overwrite, 4);
-        renameGrid.Controls.Add(DisabledButton("Xem trước"), 4, 1);
+        UiStyles.ConfigureFixedControl(digits, 28);
+        digits.Margin = new Padding(0, 18, 0, 18);
+        renameGrid.Controls.Add(digits, 4, 0);
+        var previewPartNumbers = DisabledButton("Xem trước");
+        UiStyles.ConfigureActionButton(previewPartNumbers, 144, 28, 18);
+        renameGrid.Controls.Add(previewPartNumbers, 5, 0);
         DisableInputs(renameGrid);
         renameGroup.Controls.Add(renameGrid);
         root.Controls.Add(renameGroup, 0, 1);
@@ -93,8 +101,8 @@ internal sealed class BulkIPropertyPreviewForm : Form
         {
             Text = "Tìm && thay thế",
             Dock = DockStyle.Fill,
-            Padding = new Padding(10, 8, 10, 6),
-            Margin = new Padding(0, 0, 0, 4)
+            Padding = new Padding(8, 4, 8, 2),
+            Margin = new Padding(0, 0, 0, 2)
         };
         var findGrid = CreateGrid(7, 2);
         findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
@@ -105,18 +113,25 @@ internal sealed class BulkIPropertyPreviewForm : Form
         findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126));
         findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
         findGrid.Controls.Add(FieldLabel("Tìm:"), 0, 0);
-        findGrid.Controls.Add(new TextBox { Dock = DockStyle.Fill, Text = "BRACKET" }, 1, 0);
+        var find = new TextBox { Text = "BRACKET" };
+        UiStyles.ConfigureFieldControl(find, 6);
+        findGrid.Controls.Add(find, 1, 0);
         findGrid.Controls.Add(FieldLabel("Thay bằng:"), 2, 0);
-        findGrid.Controls.Add(new TextBox { Dock = DockStyle.Fill, Text = "BRK" }, 3, 0);
+        var replace = new TextBox { Text = "BRK" };
+        UiStyles.ConfigureFieldControl(replace, 6);
+        findGrid.Controls.Add(replace, 3, 0);
         findGrid.Controls.Add(PreviewCheckBox("Phân biệt hoa/thường"), 4, 0);
-        findGrid.Controls.Add(PreviewCheckBox("Khớp nguyên từ"), 5, 0);
+        findGrid.Controls.Add(PreviewCheckBox("Khớp toàn từ"), 5, 0);
         findGrid.Controls.Add(PreviewCheckBox("Regex"), 6, 0);
         findGrid.Controls.Add(FieldLabel("Cột:"), 0, 1);
-        findGrid.Controls.Add(PreviewCombo("Part Number", "Description", "Material"), 1, 1);
+        findGrid.Controls.Add(PreviewCombo("Mã chi tiết", "Mô tả", "Vật liệu"), 1, 1);
         findGrid.Controls.Add(FieldLabel("Phạm vi:"), 2, 1);
         findGrid.Controls.Add(PreviewCombo("Các hàng đã tick", "Các hàng đang hiển thị", "Tất cả các hàng"), 3, 1);
-        findGrid.Controls.Add(DisabledButton("Thay thế (xem trước)"), 4, 1);
-        var tickMatches = DisabledButton("Tick hàng có chứa");
+        var replacePreview = DisabledButton("Thay thế (xem trước)");
+        UiStyles.ConfigureActionButton(replacePreview, 156, 28, 6);
+        findGrid.Controls.Add(replacePreview, 4, 1);
+        var tickMatches = DisabledButton("Chọn hàng khớp nội dung");
+        UiStyles.ConfigureActionButton(tickMatches, 126, 28, 6);
         findGrid.Controls.Add(tickMatches, 5, 1);
         findGrid.SetColumnSpan(tickMatches, 2);
         DisableInputs(findGrid);
@@ -132,20 +147,25 @@ internal sealed class BulkIPropertyPreviewForm : Form
             ReadOnly = true,
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None
         };
-        data.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Check", Width = 48 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tên file", Width = 260 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Loại", Width = 110 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Bậc", Width = 48 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Số lượng", Width = 75 });
-        data.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Bỏ qua", Width = 60 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Part Number", Width = 170 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Description", Width = 210 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Material", Width = 130 });
-        data.Rows.Add(false, "LV3.iam", "Assembly", 0, 1, false, "LV3", "Khung chính", "");
-        data.Rows.Add(false, "Khung.ipt", "Sheet Metal", 1, 2, false, "LV3P01", "Khung", "SS400");
-        data.Rows.Add(false, "Nap.ipt", "Sheet Metal", 1, 1, false, "LV3P02", "Nắp", "SUS304");
-        data.Rows.Add(false, "TaiGa.ipt", "Part", 2, 4, false, "LV3T01", "Tai gá", "SS400");
-        PreviewUi.StyleGrid(data);
+        data.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Chọn", Width = 52 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tên file", Width = 235 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Loại", Width = 140 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Bậc", Width = 58 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Số lượng", Width = 82 });
+        data.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Bỏ qua", Width = 72 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Trạng thái đổi tên", Width = 165 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Mã chi tiết", Width = 175 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Mô tả", Width = 175 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Vật liệu", Width = 175 });
+        data.Rows.Add(false, "LV3.iam", "Cụm lắp ráp", 0, 1, false, "", "LV3", "Khung chính", "");
+        data.Rows.Add(false, "Khung.ipt", "Tấm kim loại", 1, 2, false, "", "LV3P01", "Khung", "SS400");
+        data.Rows.Add(false, "Nắp.ipt", "Tấm kim loại", 1, 1, false, "", "LV3P02", "Nắp", "SUS304");
+        data.Rows.Add(false, "TaiGa.ipt", "Chi tiết", 2, 4, false, "", "LV3T01", "Tai gá", "SS400");
+        UiStyles.StyleGrid(data);
+        foreach (DataGridViewColumn column in data.Columns)
+            column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        foreach (var columnIndex in new[] { 0, 3, 4, 5 })
+            data.Columns[columnIndex].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
         root.Controls.Add(data, 0, 3);
 
         var footer = new TableLayoutPanel
@@ -153,7 +173,7 @@ internal sealed class BulkIPropertyPreviewForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             RowCount = 1,
-            Padding = new Padding(8, 6, 8, 4),
+            Padding = new Padding(6, 3, 6, 2),
             Margin = Padding.Empty
         };
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -185,7 +205,7 @@ internal sealed class BulkIPropertyPreviewForm : Form
         options.Controls.Add(close, 0, 0);
         options.Controls.Add(PreviewCheckBox("Lưu file sau khi áp dụng"), 0, 1);
         options.Controls.Add(PreviewCheckBox("Cho phép sửa file thư viện"), 0, 2);
-        options.Controls.Add(PreviewCheckBox("Đổi tên Browser theo Part Number"), 0, 3);
+        options.Controls.Add(PreviewCheckBox("Đổi tên Browser theo Mã chi tiết"), 0, 3);
         var status = new Label
         {
             Text = "Dữ liệu minh họa - không kết nối Inventor",
@@ -217,38 +237,37 @@ internal sealed class BulkIPropertyPreviewForm : Form
         return grid;
     }
 
-    private static Label FieldLabel(string text) => new()
-    {
-        Text = text,
-        AutoSize = true,
-        Anchor = AnchorStyles.Left,
-        Margin = new Padding(0, 2, 8, 2)
-    };
+    private static Label FieldLabel(string text) => UiStyles.CreateFieldLabel(text);
 
-    private static CheckBox PreviewCheckBox(string text) => new()
+    private static CheckBox PreviewCheckBox(string text, int verticalMargin = 6)
     {
-        Text = text,
-        AutoSize = false,
-        Dock = DockStyle.Fill,
-        TextAlign = ContentAlignment.MiddleLeft,
-        Margin = new Padding(0, 3, 0, 3)
-    };
+        var checkBox = new CheckBox { Text = text };
+        UiStyles.ConfigureCheckOption(checkBox, verticalMargin);
+        return checkBox;
+    }
 
     private static ComboBox PreviewCombo(params string[] values)
     {
         var combo = new ComboBox
         {
-            Dock = DockStyle.Fill,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            Margin = new Padding(0, 4, 12, 4)
+            DropDownStyle = ComboBoxStyle.DropDownList
         };
+        UiStyles.ConfigureFieldControl(combo, 6);
         combo.Items.AddRange(values);
         combo.SelectedIndex = 0;
         return combo;
     }
 
     private static void AddDisabledButton(Control parent, string text) =>
-        parent.Controls.Add(DisabledButton(text));
+        parent.Controls.Add(CreateToolbarButton(text));
+
+    private static Button CreateToolbarButton(string text)
+    {
+        var button = DisabledButton(text);
+        button.AutoSize = false;
+        button.Size = new Size(144, 34);
+        return button;
+    }
 
     private static Button DisabledButton(string text)
     {

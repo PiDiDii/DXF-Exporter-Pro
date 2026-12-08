@@ -1,4 +1,5 @@
 using InventorDxfExporter.Core;
+using System.Text.Json.Serialization;
 
 namespace InventorDxfExporter.Settings;
 
@@ -9,6 +10,8 @@ internal sealed class ExportSettingsSnapshot
     public bool FastMode { get; set; } = true;
     public bool MergeDxfFiles { get; set; }
     public double DxfMergeSpacing { get; set; } = 300;
+    public double? DxfMergeSpacingX { get; set; }
+    public double? DxfMergeSpacingY { get; set; }
     public string DxfMergeOrientation { get; set; } = "Kết hợp ngang + dọc";
     public int DxfMergeSheetsPerRow { get; set; } = 20;
     public bool AddInfoText { get; set; }
@@ -16,7 +19,10 @@ internal sealed class ExportSettingsSnapshot
     public double TextHeight { get; set; } = 10;
     public double TextLineGap { get; set; } = 15;
     public double TextYOffset { get; set; } = -250;
-    public bool CenterQuantityPartNumber { get; set; }
+    public bool InsertTextMarkAtCenter { get; set; }
+    [JsonPropertyName("CenterQuantityPartNumber")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyCenterQuantityPartNumber { get; set; }
     public bool DeleteIndividualDxfAfterMerge { get; set; }
     public string BendMode { get; set; } = "Giữ nguyên đường dài";
     public double BendUpLen { get; set; } = 10;
@@ -32,6 +38,7 @@ internal sealed class ExportSettingsSnapshot
     public bool ConvWriteLog { get; set; } = true;
     public bool WriteDxfReport { get; set; } = true;
     public string DxfReportFolder { get; set; } = string.Empty;
+    public Dictionary<string, string> LayerNameSettings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> LayerSettings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> LayerColorSettings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -42,6 +49,8 @@ internal sealed class ExportSettingsSnapshot
         FastMode = settings.FastMode,
         MergeDxfFiles = settings.MergeDxfFiles,
         DxfMergeSpacing = settings.DxfMergeSpacing,
+        DxfMergeSpacingX = settings.DxfMergeSpacingX,
+        DxfMergeSpacingY = settings.DxfMergeSpacingY,
         DxfMergeOrientation = settings.DxfMergeOrientation,
         DxfMergeSheetsPerRow = settings.DxfMergeSheetsPerRow,
         AddInfoText = settings.AddInfoText,
@@ -49,7 +58,7 @@ internal sealed class ExportSettingsSnapshot
         TextHeight = settings.TextHeight,
         TextLineGap = settings.TextLineGap,
         TextYOffset = settings.TextYOffset,
-        CenterQuantityPartNumber = settings.CenterQuantityPartNumber,
+        InsertTextMarkAtCenter = settings.InsertTextMarkAtCenter,
         DeleteIndividualDxfAfterMerge = settings.DeleteIndividualDxfAfterMerge,
         BendMode = settings.BendMode,
         BendUpLen = settings.BendUpLen,
@@ -65,6 +74,7 @@ internal sealed class ExportSettingsSnapshot
         ConvWriteLog = settings.ConvWriteLog,
         WriteDxfReport = settings.WriteDxfReport,
         DxfReportFolder = settings.DxfReportFolder,
+        LayerNameSettings = new Dictionary<string, string>(settings.LayerNameSettings, StringComparer.OrdinalIgnoreCase),
         LayerSettings = new Dictionary<string, string>(settings.LayerSettings, StringComparer.OrdinalIgnoreCase),
         LayerColorSettings = new Dictionary<string, string>(settings.LayerColorSettings, StringComparer.OrdinalIgnoreCase)
     };
@@ -76,6 +86,8 @@ internal sealed class ExportSettingsSnapshot
         settings.FastMode = FastMode;
         settings.MergeDxfFiles = MergeDxfFiles;
         settings.DxfMergeSpacing = DxfMergeSpacing;
+        settings.DxfMergeSpacingX = DxfMergeSpacingX ?? DxfMergeSpacing;
+        settings.DxfMergeSpacingY = DxfMergeSpacingY ?? DxfMergeSpacing;
         settings.DxfMergeOrientation = DxfMergeOrientation;
         settings.DxfMergeSheetsPerRow = DxfMergeSheetsPerRow;
         settings.AddInfoText = AddInfoText;
@@ -83,7 +95,7 @@ internal sealed class ExportSettingsSnapshot
         settings.TextHeight = TextHeight;
         settings.TextLineGap = TextLineGap;
         settings.TextYOffset = TextYOffset;
-        settings.CenterQuantityPartNumber = CenterQuantityPartNumber;
+        settings.InsertTextMarkAtCenter = InsertTextMarkAtCenter || LegacyCenterQuantityPartNumber == true;
         settings.DeleteIndividualDxfAfterMerge = DeleteIndividualDxfAfterMerge;
         settings.BendMode = BendMode;
         settings.BendUpLen = BendUpLen;
@@ -99,9 +111,18 @@ internal sealed class ExportSettingsSnapshot
         settings.ConvWriteLog = ConvWriteLog;
         settings.WriteDxfReport = WriteDxfReport;
         settings.DxfReportFolder = DxfReportFolder;
+        settings.LayerNameSettings.Clear();
+        foreach (var pair in LayerNameSettings)
+            settings.LayerNameSettings[pair.Key] = pair.Value;
         settings.LayerSettings.Clear();
         foreach (var pair in LayerSettings)
             settings.LayerSettings[pair.Key] = pair.Value;
+        if (settings.LayerSettings.TryGetValue("DXF_PART_NUMBER", out var legacyPartNumberEnabled))
+        {
+            if (!settings.LayerSettings.ContainsKey("TEXT_MARK"))
+                settings.LayerSettings["TEXT_MARK"] = legacyPartNumberEnabled;
+            settings.LayerSettings.Remove("DXF_PART_NUMBER");
+        }
         settings.LayerColorSettings.Clear();
         foreach (var pair in LayerColorSettings)
             settings.LayerColorSettings[pair.Key] = pair.Value;

@@ -10,16 +10,17 @@ public sealed class DxfExportForm : Form
     private readonly TextBox _reportDirectory = new() { Dock = DockStyle.Fill };
     private readonly ComboBox _overwrite = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly CheckBox _fast = new() { Text = "Tắt cập nhật giao diện khi xuất", AutoSize = true };
-    private readonly CheckBox _mergeDxf = new() { Text = "Gộp tất cả bản vẽ DXF vào 1 file duy nhất", AutoSize = true };
-    private readonly CheckBox _deleteIndividualDxf = new() { Text = "Xóa DXF lẻ sau khi gộp xong", AutoSize = true };
-    private readonly TextBox _mergeSpacing = new() { Text = "300", Width = 92, MaxLength = 16 };
+    private readonly CheckBox _mergeDxf = new() { Text = "Gộp tất cả bản vẽ DXF vào 1 file duy nhất", AutoSize = false, Dock = DockStyle.Fill };
+    private readonly CheckBox _deleteIndividualDxf = new() { Text = "Xóa DXF lẻ sau khi gộp xong", AutoSize = false, Dock = DockStyle.Fill };
+    private readonly TextBox _mergeSpacingX = new() { Text = "300", Width = 92, MaxLength = 16 };
+    private readonly TextBox _mergeSpacingY = new() { Text = "300", Width = 92, MaxLength = 16 };
     private readonly RadioButton _mergeHorizontal = new() { Text = "Hàng ngang (trái \u2192 phải)", AutoSize = true };
     private readonly RadioButton _mergeVertical = new() { Text = "Hàng dọc (dưới \u2192 trên)", AutoSize = true };
     private readonly RadioButton _mergeGrid = new() { Text = "Kết hợp ngang + dọc", AutoSize = true };
     private readonly TextBox _mergeSheetsPerRow = new() { Text = "20", Width = 92, MaxLength = 8 };
     private readonly CheckBox _writeReport = new() { Text = "Xuất file báo cáo .txt sau khi xuất DXF", AutoSize = true };
-    private readonly CheckBox _addInfoText = new() { Text = "Chèn TEXT thông tin vào DXF", AutoSize = true };
-    private readonly CheckBox _centerLabels = new() { Text = "Chèn số lượng và Part Number ở tâm part", AutoSize = true };
+    private readonly CheckBox _addInfoText = new() { Text = "Chèn MTEXT thông tin vào DXF", AutoSize = true };
+    private readonly CheckBox _insertTextMarkAtCenter = new() { Text = "Chèn Part Number (TEXT_MARK) vào tâm chi tiết", AutoSize = true };
     private readonly ComboBox _textAlignment = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
     private readonly TextBox _textHeight = Number(10);
     private readonly TextBox _textLineGap = Number(15);
@@ -48,14 +49,15 @@ public sealed class DxfExportForm : Form
         _fast.Checked = settings.FastMode;
         _mergeDxf.Checked = settings.MergeDxfFiles;
         _deleteIndividualDxf.Checked = settings.DeleteIndividualDxfAfterMerge;
-        _mergeSpacing.Text = settings.DxfMergeSpacing.ToString("0.###", System.Globalization.CultureInfo.CurrentCulture);
+        _mergeSpacingX.Text = settings.DxfMergeSpacingX.ToString("0.###", System.Globalization.CultureInfo.CurrentCulture);
+        _mergeSpacingY.Text = settings.DxfMergeSpacingY.ToString("0.###", System.Globalization.CultureInfo.CurrentCulture);
         _mergeSheetsPerRow.Text = settings.DxfMergeSheetsPerRow.ToString(System.Globalization.CultureInfo.CurrentCulture);
         _mergeHorizontal.Checked = settings.DxfMergeOrientation == "Hàng ngang (trái \u2192 phải)";
         _mergeVertical.Checked = settings.DxfMergeOrientation == "Hàng dọc (dưới \u2192 trên)";
         _mergeGrid.Checked = !_mergeHorizontal.Checked && !_mergeVertical.Checked;
         _writeReport.Checked = settings.WriteDxfReport;
         _addInfoText.Checked = settings.AddInfoText;
-        _centerLabels.Checked = settings.CenterQuantityPartNumber;
+        _insertTextMarkAtCenter.Checked = settings.InsertTextMarkAtCenter;
         _textAlignment.Items.AddRange(new object[] { "Căn trái", "Căn giữa" });
         _textAlignment.SelectedItem = settings.TextAlignment;
         if (_textAlignment.SelectedIndex < 0) _textAlignment.SelectedIndex = 1;
@@ -68,7 +70,8 @@ public sealed class DxfExportForm : Form
         UpdateMergeOptions();
         _toolTips.SetToolTip(_writeReport, "Ghi báo cáo chi tiết dạng .txt sau mỗi lần chạy xuất DXF.");
         _toolTips.SetToolTip(_reportDirectory, "Thư mục lưu báo cáo .txt. Mặc định dùng thư mục xuất DXF.");
-        _toolTips.SetToolTip(_centerLabels, "Chỉ áp dụng khi gộp DXF theo bố cục kết hợp ngang + dọc.");
+        _toolTips.SetToolTip(_insertTextMarkAtCenter,
+            "Chèn riêng Part Number vào tâm mỗi chi tiết bằng text style Text_Mark_CNC.");
         _addInfoText.CheckedChanged += (_, _) => UpdateTextOptions();
         UpdateTextOptions();
         _overwrite.Items.AddRange(new object[] { "Hỏi trước khi ghi đè", "Ghi đè tự động", "Bỏ qua file đã có" });
@@ -143,42 +146,44 @@ public sealed class DxfExportForm : Form
             ColumnCount = 2,
             RowCount = 1
         };
-        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42F));
-        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
         var generalOptions = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 2
+            RowCount = 4
         };
-        for (var index = 0; index < 2; index++)
-            generalOptions.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+        for (var index = 0; index < 4; index++)
+            generalOptions.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
         generalOptions.Controls.Add(_writeReport, 0, 0);
         generalOptions.Controls.Add(_fast, 0, 1);
+        generalOptions.Controls.Add(_mergeDxf, 0, 2);
+        generalOptions.Controls.Add(_deleteIndividualDxf, 0, 3);
 
         var mergeOptions = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
-            RowCount = 7,
+            RowCount = 6,
             Margin = new Padding(8, 0, 0, 0)
         };
         mergeOptions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         mergeOptions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        mergeOptions.Controls.Add(_mergeDxf, 0, 0);
-        mergeOptions.SetColumnSpan(_mergeDxf, 2);
-        mergeOptions.Controls.Add(_deleteIndividualDxf, 0, 1);
-        mergeOptions.SetColumnSpan(_deleteIndividualDxf, 2);
-        mergeOptions.Controls.Add(UiStyles.CreateFieldLabel("Khoảng cách giữa các sheet (mm)"), 0, 2);
-        mergeOptions.Controls.Add(_mergeSpacing, 1, 2);
-        mergeOptions.Controls.Add(_mergeHorizontal, 0, 3);
+        for (var index = 0; index < 6; index++)
+            mergeOptions.RowStyles.Add(new RowStyle(SizeType.Percent, 100F / 6));
+        mergeOptions.Controls.Add(UiStyles.CreateFieldLabel("Khoảng cách X (mm)"), 0, 0);
+        mergeOptions.Controls.Add(_mergeSpacingX, 1, 0);
+        mergeOptions.Controls.Add(UiStyles.CreateFieldLabel("Khoảng cách Y (mm)"), 0, 1);
+        mergeOptions.Controls.Add(_mergeSpacingY, 1, 1);
+        mergeOptions.Controls.Add(_mergeHorizontal, 0, 2);
         mergeOptions.SetColumnSpan(_mergeHorizontal, 2);
-        mergeOptions.Controls.Add(_mergeVertical, 0, 4);
+        mergeOptions.Controls.Add(_mergeVertical, 0, 3);
         mergeOptions.SetColumnSpan(_mergeVertical, 2);
-        mergeOptions.Controls.Add(_mergeGrid, 0, 5);
+        mergeOptions.Controls.Add(_mergeGrid, 0, 4);
         mergeOptions.SetColumnSpan(_mergeGrid, 2);
-        mergeOptions.Controls.Add(UiStyles.CreateFieldLabel("Số sheet tối đa mỗi hàng ngang"), 0, 6);
-        mergeOptions.Controls.Add(_mergeSheetsPerRow, 1, 6);
+        mergeOptions.Controls.Add(UiStyles.CreateFieldLabel("Số sheet tối đa mỗi hàng ngang"), 0, 5);
+        mergeOptions.Controls.Add(_mergeSheetsPerRow, 1, 5);
 
         options.Controls.Add(generalOptions, 0, 0);
         options.Controls.Add(mergeOptions, 1, 0);
@@ -198,8 +203,8 @@ public sealed class DxfExportForm : Form
             textOptions.RowStyles.Add(new RowStyle(SizeType.Percent, 100F / 6));
         textOptions.Controls.Add(_addInfoText, 0, 0);
         textOptions.SetColumnSpan(_addInfoText, 2);
-        textOptions.Controls.Add(_centerLabels, 0, 1);
-        textOptions.SetColumnSpan(_centerLabels, 2);
+        textOptions.Controls.Add(_insertTextMarkAtCenter, 0, 1);
+        textOptions.SetColumnSpan(_insertTextMarkAtCenter, 2);
         AddTextSetting(textOptions, 2, "Căn lề", _textAlignment);
         AddTextSetting(textOptions, 3, "Cỡ chữ", _textHeight);
         AddTextSetting(textOptions, 4, "Khoảng cách dòng", _textLineGap);
@@ -224,12 +229,9 @@ public sealed class DxfExportForm : Form
             }
             if (_mergeDxf.Checked)
             {
-                if (!UiNumberParser.TryParseDecimal(_mergeSpacing.Text, CultureInfo.CurrentCulture, out var spacing)
-                    || spacing < 0 || spacing > 10000)
+                if (!ValidateMergeSpacing(_mergeSpacingX, "X")
+                    || !ValidateMergeSpacing(_mergeSpacingY, "Y"))
                 {
-                    MessageBox.Show(this, "Khoảng cách giữa các sheet phải là số từ 0 đến 10000 mm.", "Giá trị không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    _mergeSpacing.Focus();
-                    _mergeSpacing.SelectAll();
                     return;
                 }
                 if (!int.TryParse(_mergeSheetsPerRow.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var sheetsPerRow)
@@ -271,13 +273,15 @@ public sealed class DxfExportForm : Form
         settings.MergeDxfFiles = _mergeDxf.Checked;
         settings.DeleteIndividualDxfAfterMerge = _deleteIndividualDxf.Checked;
         settings.AddInfoText = _addInfoText.Checked;
-        settings.CenterQuantityPartNumber = _centerLabels.Checked;
+        settings.InsertTextMarkAtCenter = _insertTextMarkAtCenter.Checked;
         settings.TextAlignment = _textAlignment.Text;
         settings.TextHeight = ReadNumber(_textHeight);
         settings.TextLineGap = ReadNumber(_textLineGap);
         settings.TextYOffset = ReadNumber(_textYOffset);
-        if (UiNumberParser.TryParseDecimal(_mergeSpacing.Text, CultureInfo.CurrentCulture, out var spacing))
-            settings.DxfMergeSpacing = (double)spacing;
+        if (UiNumberParser.TryParseDecimal(_mergeSpacingX.Text, CultureInfo.CurrentCulture, out var spacingX))
+            settings.DxfMergeSpacingX = (double)spacingX;
+        if (UiNumberParser.TryParseDecimal(_mergeSpacingY.Text, CultureInfo.CurrentCulture, out var spacingY))
+            settings.DxfMergeSpacingY = (double)spacingY;
         settings.DxfMergeOrientation = _mergeHorizontal.Checked
             ? "Hàng ngang (trái \u2192 phải)"
             : _mergeVertical.Checked
@@ -300,7 +304,8 @@ public sealed class DxfExportForm : Form
 
     private void UpdateMergeOptions()
     {
-        _mergeSpacing.Enabled = _mergeDxf.Checked;
+        _mergeSpacingX.Enabled = _mergeDxf.Checked;
+        _mergeSpacingY.Enabled = _mergeDxf.Checked;
         _mergeHorizontal.Enabled = _mergeDxf.Checked;
         _mergeVertical.Enabled = _mergeDxf.Checked;
         _mergeGrid.Enabled = _mergeDxf.Checked;
@@ -345,6 +350,18 @@ public sealed class DxfExportForm : Form
 
     private static double ReadNumber(TextBox input) =>
         (double)UiNumberParser.ParseDecimal(input.Text, CultureInfo.CurrentCulture);
+
+    private bool ValidateMergeSpacing(TextBox input, string axis)
+    {
+        if (UiNumberParser.TryParseDecimal(input.Text, CultureInfo.CurrentCulture, out var spacing)
+            && spacing >= 0 && spacing <= 10000)
+            return true;
+        MessageBox.Show(this, $"Khoảng cách {axis} phải là số từ 0 đến 10000 mm.", "Giá trị không hợp lệ",
+            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        input.Focus();
+        input.SelectAll();
+        return false;
+    }
 
     protected override void Dispose(bool disposing)
     {

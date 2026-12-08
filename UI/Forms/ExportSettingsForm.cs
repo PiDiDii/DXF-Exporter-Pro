@@ -38,7 +38,7 @@ public sealed class ExportSettingsForm : Form
             FillWeight = 100
         });
         _layers.Columns[3].ToolTipText = "Bấm vào ô để mở bảng màu ACI.";
-        _layers.Columns[1].ReadOnly = true;
+        _layers.Columns[1].ReadOnly = false;
         _layers.Columns[2].ReadOnly = true;
         _layers.Columns[0].FillWeight = 42;
         _layers.Columns[1].FillWeight = 145;
@@ -51,6 +51,8 @@ public sealed class ExportSettingsForm : Form
         _layers.CellClick += (_, e) =>
         {
             if (e.RowIndex < 0 || e.ColumnIndex != 3)
+                return;
+            if (_layers.Rows[e.RowIndex].Tag is DxfLayerOption { Name: "TEXT_MARK" })
                 return;
             var cell = _layers.Rows[e.RowIndex].Cells[3];
             int? selectedColor = cell.Tag is int colorIndex ? colorIndex : null;
@@ -66,6 +68,20 @@ public sealed class ExportSettingsForm : Form
             cell.Style.ForeColor = chosenColor is int
                 ? AciColorPalette.GetContrastColor(previewColor)
                 : SystemColors.ControlText;
+        };
+        _layers.CellValidating += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex != 1)
+                return;
+            try
+            {
+                DxfLayerOptionsBuilder.ValidateLayerName(Convert.ToString(e.FormattedValue, CultureInfo.InvariantCulture));
+            }
+            catch (InvalidDataException ex)
+            {
+                MessageBox.Show(this, ex.Message, "Tên layer không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                e.Cancel = true;
+            }
         };
         _layers.RowTemplate.Height = 34;
         _layers.ColumnHeadersHeight = 34;
@@ -133,14 +149,23 @@ public sealed class ExportSettingsForm : Form
         _layers.EndEdit();
         foreach (DataGridViewRow row in _layers.Rows)
         {
-            var name = Convert.ToString(row.Cells[1].Value, CultureInfo.InvariantCulture) ?? "";
-            settings.LayerSettings[name] = Convert.ToBoolean(row.Cells[0].Value ?? false).ToString();
+            var layer = row.Tag as DxfLayerOption
+                ?? throw new InvalidOperationException("Không xác định được loại layer trong cấu hình.");
+            var outputName = DxfLayerOptionsBuilder.ValidateLayerName(
+                Convert.ToString(row.Cells[1].Value, CultureInfo.InvariantCulture));
+            settings.LayerNameSettings[layer.Name] = outputName;
+            settings.LayerSettings[layer.Name] = Convert.ToBoolean(row.Cells[0].Value ?? false).ToString();
+            if (layer.Name == "TEXT_MARK")
+            {
+                settings.LayerColorSettings.Remove(layer.Name);
+                continue;
+            }
             if (row.Cells[3].Tag is not int colorIndex)
-                settings.LayerColorSettings.Remove(name);
+                settings.LayerColorSettings.Remove(layer.Name);
             else if (colorIndex is >= 1 and <= 255)
-                settings.LayerColorSettings[name] = colorIndex.ToString(CultureInfo.InvariantCulture);
+                settings.LayerColorSettings[layer.Name] = colorIndex.ToString(CultureInfo.InvariantCulture);
             else
-                throw new InvalidOperationException($"Lựa chọn màu không hợp lệ cho layer '{name}'.");
+                throw new InvalidOperationException($"Lựa chọn màu không hợp lệ cho layer '{layer.Name}'.");
         }
     }
 
@@ -227,8 +252,10 @@ public sealed class ExportSettingsForm : Form
                 enabled = bool.TryParse(stored, out var value) && value;
             var colorChoice = DxfLayerOptionsBuilder.FormatColorChoice(
                 DxfLayerOptionsBuilder.GetLayerColor(s, layer.Name));
-            _layers.Rows.Add(enabled, layer.Name, layer.Description, colorChoice);
-            var colorCell = _layers.Rows[^1].Cells[3];
+            var rowIndex = _layers.Rows.Add(enabled, DxfLayerOptionsBuilder.GetOutputName(s, layer.Name), layer.Description, colorChoice);
+            var layerRow = _layers.Rows[rowIndex];
+            layerRow.Tag = layer;
+            var colorCell = layerRow.Cells[3];
             if (DxfLayerOptionsBuilder.GetLayerColor(s, layer.Name) is int colorIndex)
             {
                 colorCell.Tag = colorIndex;

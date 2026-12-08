@@ -26,6 +26,13 @@ public sealed class ExportDxfCommand
             MessageBox.Show(owner, "Xuất DXF chỉ hỗ trợ Part hoặc Assembly.", "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        var items = _services.DxfExport.CollectItems(document, out var skippedItems,
+            out var collectionErrors);
+        if (items.Count == 0)
+        {
+            MessageBox.Show(owner, "Không tìm thấy part Sheet Metal hợp lệ.", "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         var settings = _settingsStore.Load();
         using (var form = new DxfExportForm(settings))
         {
@@ -41,22 +48,20 @@ public sealed class ExportDxfCommand
             if (form.ShowDialog(owner) != DialogResult.OK) return;
             form.ApplyTo(settings); _settingsStore.Save(settings);
         }
-
-        var items = _services.DxfExport.CollectItems(document, out var skippedItems,
-            out var collectionErrors);
-        if (items.Count == 0)
+        IReadOnlyList<ExportItem> selectedItems;
+        using (var filter = new DxfExportFilterForm(items))
         {
-            MessageBox.Show(owner, "Không tìm thấy part Sheet Metal hợp lệ.", "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            if (filter.ShowDialog(owner) != DialogResult.OK) return;
+            selectedItems = filter.SelectedItems;
         }
-        var preflight = new ExportPreflightService().Inspect(items, skippedItems, collectionErrors);
+        var preflight = new ExportPreflightService().Inspect(selectedItems, skippedItems, collectionErrors);
         var warnings = preflight.Warnings.ToList();
-        foreach (var item in items)
+        foreach (var item in selectedItems)
         {
             if (string.IsNullOrWhiteSpace(item.Material) || item.Material == "Khong_Xac_Dinh") warnings.Add($"'{item.DetailName}' thiếu/không xác định vật liệu.");
             if (string.IsNullOrWhiteSpace(item.Thickness) || item.Thickness == "T_Khong_Xac_Dinh") warnings.Add($"'{item.DetailName}' thiếu/không xác định độ dày.");
         }
-        var duplicateFiles = items.GroupBy(item => IOPath.Combine(settings.OutputRoot, FileNameBuilder.CleanName(item.Material),
+        var duplicateFiles = selectedItems.GroupBy(item => IOPath.Combine(settings.OutputRoot, FileNameBuilder.CleanName(item.Material),
                 FileNameBuilder.CleanName(item.Thickness), FileNameBuilder.BuildFileName(item.Thickness, item.Quantity, item.Material, item.PartNumber ?? item.DetailName)),
                 StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1).Select(group => group.Key).ToArray();
@@ -72,7 +77,11 @@ public sealed class ExportDxfCommand
         using (var progress = new OperationProgressForm("Xuất DXF", owner))
         {
             progress.Show(owner); progress.Refresh();
-            try { result = _services.DxfExport.Export(document, settings, progress); }
+            try
+            {
+                result = _services.DxfExport.Export(document, settings, progress,
+                    selectedItems.Select(item => item.DocumentPath).ToArray());
+            }
             catch (OperationCanceledException)
             {
                 progress.MarkCanceled();

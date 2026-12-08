@@ -53,8 +53,9 @@ public static class DxfMergeLayout
             string.IsNullOrWhiteSpace(item.PartNumber) ? item.DetailName : item.PartNumber);
     }
 
-    public static string CreateMergedOutputName(string? documentFileName)
+    public static string CreateMergedOutputName(string? documentFileName, IEnumerable<ExportItem> items)
     {
+        ArgumentNullException.ThrowIfNull(items);
         var stem = string.IsNullOrWhiteSpace(documentFileName)
             ? "DXF"
             : IOPath.GetFileNameWithoutExtension(documentFileName);
@@ -63,7 +64,25 @@ public static class DxfMergeLayout
         stem = stem.Trim();
         if (string.IsNullOrWhiteSpace(stem))
             stem = "DXF";
-        return stem + " - Merged_DXF.dxf";
+
+        var exportItems = items.ToArray();
+        var material = GetMergedFileNamePart(exportItems.Select(item => item.Material));
+        var thickness = GetMergedFileNamePart(exportItems.Select(item => item.Thickness));
+        return string.Join("_", FileNameBuilder.CleanName(stem), material, thickness, "Merged") + ".dxf";
+    }
+
+    private static string GetMergedFileNamePart(IEnumerable<string> values)
+    {
+        var distinctValues = values.Select(value => value?.Trim())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        return distinctValues.Length switch
+        {
+            0 => "Khong_Xac_Dinh",
+            1 => FileNameBuilder.CleanName(distinctValues[0]),
+            _ => "Mixed"
+        };
     }
 
     private static double ParseThickness(string thickness)

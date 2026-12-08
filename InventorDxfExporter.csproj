@@ -4,6 +4,11 @@
     <OutputType>Library</OutputType>
     <AssemblyName>InventorDxfExporter</AssemblyName>
     <RootNamespace>InventorDxfExporter</RootNamespace>
+    <ProductVersion>1.0.26</ProductVersion>
+    <Version>$(ProductVersion)</Version>
+    <AssemblyVersion>$(ProductVersion).0</AssemblyVersion>
+    <FileVersion>$(ProductVersion).0</FileVersion>
+    <InformationalVersion>$(ProductVersion)</InformationalVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>

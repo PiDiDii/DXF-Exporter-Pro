@@ -11,6 +11,11 @@ public interface IConvertService
 public interface IDxfExportService
 {
     OperationResult Export(Document document, ExportSettings settings);
+    OperationResult Export(
+        Document document,
+        ExportSettings settings,
+        IOperationMonitor? monitor,
+        IReadOnlyCollection<string>? selectedDocumentPaths);
 }
 
 public interface IBomService

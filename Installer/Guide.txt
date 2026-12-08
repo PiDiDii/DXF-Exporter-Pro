@@ -1,0 +1,28 @@
+INVENTOR DXF EXPORTER PRO
+HUONG DAN SU DUNG NHANH
+
+Tac gia / Nha phat hanh: PiDiDii
+Phien ban: xem trong Inventor DXF Exporter Pro > Thong tin tren Ribbon.
+Tuong thich: Autodesk Inventor 2027 (Windows 64-bit).
+
+CAI DAT
+1. Dong Autodesk Inventor truoc khi cai dat hoac cap nhat add-in.
+2. Chay InventorDxfExporter-Setup.msi.
+3. Chon thu muc cai dat neu muon doi vi tri mac dinh, sau do bam Install.
+4. Mo lai Inventor. Tab DXF Exporter se xuat hien tren Ribbon Assembly va Part.
+
+SU DUNG CO BAN
+- Chon Xuat DXF trong tab DXF Exporter de loc va xuat chi tiet kim loai tam.
+- Bang loc cap nhat theo vat lieu va do day; danh dau cac chi tiet can xuat.
+- Tuy chon MTEXT them do day, so luong, vat lieu va Part Number vao mot doi tuong.
+- Tuy chon TEXT_MARK them Part Number vao tam chi tiet.
+- Bam nut thong tin phien ban tren Ribbon de xem phien ban add-in dang nap.
+
+SUA CHUA / GO CAI DAT
+- Mo lai file MSI da cai de chon Repair hoac Remove (go cai dat).
+- Hoac dung Installed apps / Apps & features trong Windows.
+- Dong Inventor truoc khi Repair, cap nhat hoac go cai dat.
+- Cau hinh nguoi dung duoc luu rieng va khong bi xoa khi go add-in.
+
+Thu muc chua DLL co the tuy chinh trong trinh cai dat. File manifest add-in
+duoc dat trong thu muc Addins chuan cua Inventor de Inventor tu dong tim thay.

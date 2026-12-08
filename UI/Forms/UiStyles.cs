@@ -3,7 +3,7 @@ using System.Windows.Forms;
 
 namespace InventorDxfExporter.UI.Forms;
 
-internal static class UiStyles
+public static class UiStyles
 {
     public static readonly Font RegularFont = new("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
     public static readonly Font SemiboldFont = new("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point);
@@ -174,9 +174,48 @@ internal static class UiStyles
     {
         Text = text,
         AutoSize = true,
+        Height = 28,
+        TextAlign = ContentAlignment.MiddleLeft,
         Anchor = AnchorStyles.Left,
-        Margin = new Padding(0, 2, 8, 2)
+        Margin = new Padding(0, 0, 8, 0)
     };
+
+    public static void ConfigureFieldControl(Control control, int verticalMargin = 13)
+    {
+        control.AutoSize = false;
+        control.Height = 28;
+        control.Dock = DockStyle.None;
+        control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        control.Margin = new Padding(0, verticalMargin, 12, verticalMargin);
+    }
+
+    public static void ConfigureFixedControl(Control control, int height = 28)
+    {
+        control.AutoSize = false;
+        control.Height = height;
+        control.Dock = DockStyle.None;
+        control.Anchor = AnchorStyles.Left;
+        control.Margin = new Padding(0, 0, 8, 0);
+    }
+
+    public static void ConfigureCheckOption(CheckBox checkBox, int verticalMargin = 13)
+    {
+        checkBox.AutoSize = false;
+        checkBox.Height = 28;
+        checkBox.TextAlign = ContentAlignment.MiddleLeft;
+        checkBox.Dock = DockStyle.None;
+        checkBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        checkBox.Margin = new Padding(0, verticalMargin, 8, verticalMargin);
+    }
+
+    public static void ConfigureActionButton(Button button, int width, int height = 32, int verticalMargin = 11)
+    {
+        button.AutoSize = false;
+        button.Size = new Size(width, height);
+        button.Dock = DockStyle.None;
+        button.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        button.Margin = new Padding(4, verticalMargin, 4, verticalMargin);
+    }
 
     public static Button CreateFolderPicker(
         Form owner,

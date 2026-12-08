@@ -3,11 +3,12 @@
     <OutputType>Package</OutputType>
     <OutputName>InventorDxfExporter-Setup</OutputName>
     <DefineConstants>PayloadDir=$(PayloadDir);ProductVersion=$(ProductVersion)</DefineConstants>
-    <!-- The package intentionally installs only to Inventor's per-user Add-ins folder. -->
+    <!-- The add-in manifest stays in Inventor's Add-ins folder; binaries use the chosen install folder. -->
     <SuppressIces>ICE91</SuppressIces>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(PayloadWxs)" Condition="'$(PayloadWxs)' != ''" />
     <PackageReference Include="WixToolset.UI.wixext" Version="4.0.6" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="4.0.6" />
   </ItemGroup>
 </Project>

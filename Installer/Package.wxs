@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package
     Name="Inventor DXF Exporter Pro"
     Manufacturer="PiDiDii"
@@ -10,14 +10,75 @@
     <MajorUpgrade
       DowngradeErrorMessage="A newer version of Inventor DXF Exporter Pro is already installed." />
     <MediaTemplate EmbedCab="yes" />
-    <ui:WixUI Id="WixUI_Minimal" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="ARPCONTACT" Value="PiDiDii" />
+    <Property Id="ARPCOMMENTS" Value="Author: PiDiDii. Basic user guide is included." />
+    <UI Id="DxfExporterUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <DialogRef Id="BrowseDlg" />
+      <DialogRef Id="DiskCostDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="InstallDirDlg" />
+      <DialogRef Id="MaintenanceTypeDlg" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="VerifyReadyDlg" />
+      <DialogRef Id="WelcomeDlg" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2" />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" Condition="NOT Installed" Order="1" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Condition="Installed" Order="2" />
+      <InstallUISequence>
+        <Show Dialog="WelcomeDlg" Before="ProgressDlg" Condition="NOT Installed" />
+        <Show Dialog="MaintenanceWelcomeDlg" Before="ProgressDlg" Condition="Installed" />
+      </InstallUISequence>
+    </UI>
+    <UIRef Id="WixUI_Common" />
     <Feature Id="Main" Title="Inventor DXF Exporter Pro" Level="1">
       <ComponentGroupRef Id="AddinFiles" />
+      <ComponentRef Id="AddinManifest" />
+      <ComponentRef Id="GuideFile" />
+      <ComponentGroupRef Id="RemoveInstallDirectories" />
       <ComponentRef Id="UninstallShortcut" />
     </Feature>
   </Package>
 
   <Fragment>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="LocalProgramsFolder" Name="Programs">
+        <Component Id="RemoveLocalProgramsFolder" Guid="{2D5476C7-5B1D-4EB2-85FC-429E9C946A21}">
+          <RemoveFolder Id="RemoveLocalProgramsFolderEntry" Directory="LocalProgramsFolder" On="uninstall" />
+          <RegistryValue Root="HKCU" Key="Software\PiDiDii\InventorDxfExporter"
+            Name="RemoveLocalProgramsFolder" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+        <Directory Id="PiDiDiiFolder" Name="PiDiDii">
+          <Component Id="RemovePiDiDiiFolder" Guid="{39433808-0A4F-4FA0-9FC6-7CEE827FD303}">
+            <RemoveFolder Id="RemovePiDiDiiFolderEntry" Directory="PiDiDiiFolder" On="uninstall" />
+            <RegistryValue Root="HKCU" Key="Software\PiDiDii\InventorDxfExporter"
+              Name="RemovePiDiDiiFolder" Type="integer" Value="1" KeyPath="yes" />
+          </Component>
+          <Directory Id="INSTALLFOLDER" Name="Inventor DXF Exporter Pro" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
     <StandardDirectory Id="AppDataFolder">
       <Directory Id="AutodeskFolder" Name="Autodesk">
         <Directory Id="InventorFolder" Name="Inventor 2027">
@@ -27,12 +88,36 @@
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="ApplicationProgramsFolder" Name="Inventor DXF Exporter Pro">
+        <Component Id="AddinManifest" Guid="{B2C85D0A-5B23-4D0A-B2D3-B083F6A87F29}" Directory="AddinsFolder">
+          <File Id="AddinManifestFile" Source="$(var.PayloadDir)\InventorDxfExporter.addin" />
+          <util:XmlFile
+            Id="SetAddinAssemblyPath"
+            File="[#AddinManifestFile]"
+            Action="setValue"
+            ElementPath="/Addin/Assembly"
+            Value="[INSTALLFOLDER]InventorDxfExporter.dll"
+            Sequence="1" />
+          <RemoveFolder Id="RemoveAddinsFolder" Directory="AddinsFolder" On="uninstall" />
+          <RemoveFolder Id="RemoveInventorFolder" Directory="InventorFolder" On="uninstall" />
+          <RemoveFolder Id="RemoveAutodeskFolder" Directory="AutodeskFolder" On="uninstall" />
+          <RegistryValue
+            Root="HKCU"
+            Key="Software\PiDiDii\InventorDxfExporter"
+            Name="AddinManifest"
+            Type="integer"
+            Value="1"
+            KeyPath="yes" />
+        </Component>
         <Component Id="UninstallShortcut" Guid="{07D1527F-7CE1-4D64-AC90-768E5D48A1F1}">
           <Shortcut
             Id="UninstallStartMenuShortcut"
             Name="Uninstall Inventor DXF Exporter Pro"
             Target="[SystemFolder]msiexec.exe"
             Arguments="/x [ProductCode]" />
+          <Shortcut
+            Id="UserGuideShortcut"
+            Name="Inventor DXF Exporter Pro - Guide"
+            Target="[INSTALLFOLDER]Guide.txt" />
           <RegistryValue
             Root="HKCU"
             Key="Software\PiDiDii\InventorDxfExporter"
@@ -44,5 +129,20 @@
         </Component>
       </Directory>
     </StandardDirectory>
+    <Component Id="GuideFile" Guid="{F909B3A4-2A23-48E8-8E0C-5442F1E96B9A}" Directory="INSTALLFOLDER">
+      <File Id="GuideTextFile" Source="$(var.PayloadDir)\Guide.txt" />
+      <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      <RegistryValue
+        Root="HKCU"
+        Key="Software\PiDiDii\InventorDxfExporter"
+        Name="UserGuide"
+        Type="integer"
+        Value="1"
+        KeyPath="yes" />
+    </Component>
+    <ComponentGroup Id="RemoveInstallDirectories">
+      <ComponentRef Id="RemoveLocalProgramsFolder" />
+      <ComponentRef Id="RemovePiDiDiiFolder" />
+    </ComponentGroup>
   </Fragment>
 </Wix>

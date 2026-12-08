@@ -13,7 +13,7 @@ Dùng checklist này để quyết định MSI có đủ điều kiện phát h�
 
 ## 1. Build và gói cài đặt
 
-- [ ] Đã cập nhật `ProductVersion`; phiên bản phải cao hơn bản đang cài nếu kiểm tra nâng cấp.
+- [ ] Đã tăng `ProductVersion` trong project; MSI và DLL dùng cùng phiên bản, và phiên bản cao hơn bản đang cài nếu kiểm tra nâng cấp.
 - [ ] Chạy `.\build-installer.ps1` thành công; build add-in và MSI không có lỗi hoặc cảnh báo WiX ngoài các cảnh báo đã được chủ động suppress.
 - [ ] MSI không còn đóng gói các rule `KiemTra_LoDongTam.vb` và `SuaHangLoat_iProperty.vb`; hai lệnh tương ứng chạy từ DLL C#.
 - [ ] Ribbon Assembly có riêng panel “Tiền xử lý” và “Xử lý”; Ribbon Part có panel “Xử lý”. Không còn lệnh “Đổi Part Number / Browser Name”.
@@ -29,6 +29,7 @@ Thực hiện trên máy thử hoặc tài khoản Windows sạch có Inventor 2
 - [ ] Xác nhận manifest và payload được cài vào thư mục Add-ins per-user của Inventor 2027.
 - [ ] Mở Inventor 2027; add-in xuất hiện trong Add-In Manager và nạp được.
 - [ ] Khởi động lại Inventor và xác nhận add-in nạp tự động, Ribbon hiển thị đúng trong môi trường Assembly và Part.
+- [ ] Xác nhận mục phiên bản trên Ribbon trùng với phiên bản MSI/DLL vừa cài.
 - [ ] Không có lỗi load assembly/dependency, thông báo lỗi bất thường hoặc lỗi liên quan phiên bản .NET.
 - [ ] Đóng/mở lại tài liệu và Inventor; xác nhận không có Ribbon trùng hoặc mất lệnh sau khi reset giao diện.
 
@@ -53,13 +54,16 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 ### Xuất DXF
 
 - [ ] Chạy preflight/preview; xác nhận danh sách part và thông tin cảnh báo hợp lý. Thử Cancel để chắc chắn chưa xuất file ngoài dự kiến.
+- [ ] Trong bảng lọc rộng, chọn vật liệu hoặc độ dày và xác nhận droplist còn lại chỉ hiện lựa chọn có tồn tại trong dữ liệu (ví dụ ZAM chỉ hiện độ dày dùng ZAM); danh sách part cập nhật tức thời. Thử chọn tất cả/bỏ chọn và chọn/bỏ chọn từng chi tiết.
 - [ ] Xuất DXF cho part có Flat Pattern; mở DXF và kiểm tra hình dạng, đơn vị/kích thước, layer, bend marks và TEXT theo cấu hình.
-- [ ] Bật ghép DXF; kiểm tra mỗi hàng trong bố cục kết hợp có nhãn độ dày/vật liệu, chỉ chứa một nhóm vật liệu + độ dày, đúng thứ tự vật liệu A–Z/độ dày/số lượng, khoảng cách sheet, giới hạn sheet mỗi hàng, các part được chọn và file `Merged_DXF.dxf`.
+- [ ] Mở DXF xuất (đặc biệt file gộp) bằng ZWCAD 2026; xác nhận file đọc được, hình học/MTEXT/TEXT hiển thị đúng và ghi nhận phiên bản DXF trong header là AC1024 (AutoCAD 2010). Nếu lỗi, giữ lại file DXF mẫu và log để phân tích.
+- [ ] Với file gộp, xác nhận entity và TABLE/SYMBOL records có handle/owner duy nhất hợp lệ, không có tên LAYER/STYLE trùng, table count chính xác và `$HANDSEED` lớn hơn mọi handle đã dùng.
+- [ ] Bật ghép DXF; kiểm tra mỗi hàng trong bố cục kết hợp có nhãn độ dày/vật liệu, chỉ chứa một nhóm vật liệu + độ dày, đúng thứ tự vật liệu A–Z/độ dày/số lượng, khoảng cách sheet, giới hạn sheet mỗi hàng, các part được chọn và tên file theo mẫu.
 - [ ] Chọn màu ACI riêng cho một số layer, xuất DXF tách và gộp, rồi mở bằng CAD để xác nhận màu layer đúng và cài đặt còn sau khi khởi động lại.
-- [ ] Khi bật “Chèn số lượng và Part Number ở tâm part”, kiểm tra DXF gộp chỉ có hai nhãn ngoài độ dày/vật liệu và TEXT `<Part Number> - <số lượng>` ở tâm từng part; không còn bốn dòng SO LUONG/PART NUMBER cũ. Xác nhận hai nhãn ngoài cách sheet đầu 700 mm, cỡ 35 và cách dòng 100 mm.
-- [ ] Kiểm tra cỡ chữ Part Number/số lượng ở tâm tự giảm ở sheet nhỏ và không tràn ra ngoài sheet; sheet lớn không vượt cỡ 17.5.
+- [ ] Bật chèn MTEXT thông tin; xác nhận Độ dày, Số lượng, Vật liệu và Part Number nằm trong cùng một MTEXT; kiểm tra DXF dùng phiên bản 2010.
+- [ ] Bật “Chèn Part Number (TEXT_MARK) vào tâm chi tiết”; kiểm tra tâm chi tiết chỉ có Part Number thuần (không kèm số lượng), nằm trên layer `TEXT_MARK` và dùng text style `Text_Mark_CNC`. Kiểm tra cỡ chữ tự co trên chi tiết nhỏ.
 - [ ] Khi gộp, xác nhận DXF lẻ được tạo mặc định. Bật “Xóa DXF lẻ sau khi gộp xong” và xác nhận chỉ DXF lẻ cũ của lần xuất này bị xóa, file gộp vẫn còn.
-- [ ] Với Assembly `.iam`, xác nhận tên file gộp là `<Tên file không đuôi> - Merged_DXF.dxf`, ví dụ `LV3.1 - Merged_DXF.dxf`.
+- [ ] Với Assembly `.iam`, xác nhận tên file gộp là `<Tên file>_<Vật liệu>_<Độ dày>_Merged.dxf`; trường có nhiều giá trị phải ghi `Mixed`.
 - [ ] Mở bảng chọn màu ACI và xác nhận cửa sổ/ô màu đủ rộng để đọc rõ, không bị co text.
 - [ ] Chọn màu từ bảng palette ACI trong cài đặt Layer DXF; xác nhận màu hiện tại được đánh dấu, "Mặc định" xóa lựa chọn và Hủy không đổi màu.
 - [ ] Nếu cùng tên layer xung đột cấu hình, xác nhận định nghĩa đầu tiên được dùng và cảnh báo được trả về.
@@ -80,6 +84,8 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 
 ## 5. Nâng cấp và gỡ cài đặt
 
+- [ ] Cài MSI vào thư mục mặc định và một thư mục tùy chọn; xác nhận manifest trỏ đúng đến DLL trong thư mục đã chọn.
+- [ ] Mở lại MSI đã cài; xác nhận có thể chạy Repair và Remove, sau đó gỡ sạch payload, manifest và lối tắt.
 - [ ] Cài một MSI phiên bản thấp hơn, sau đó cài MSI bản mới với `ProductVersion` cao hơn; xác nhận nâng cấp hoàn tất và add-in vẫn nạp.
 - [ ] Kiểm tra dependency/manifest sau nâng cấp là phiên bản mới; không còn file payload cũ gây lỗi.
 - [ ] Xác nhận cấu hình người dùng sau nâng cấp theo chính sách mong muốn; ghi lại nếu cấu hình được giữ hoặc cần thiết lập lại.

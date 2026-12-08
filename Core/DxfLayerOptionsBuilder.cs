@@ -18,17 +18,18 @@ public static class DxfLayerOptionsBuilder
         new("TangentRollLinesLayer", "IV_ROLL_TANGENT", "Tiếp tuyến đường cán", false),
         new("RollLinesLayer", "IV_ROLL", "Đường cán (roll line)", false),
         new(null, "IV_MARK_SURFACE", "Đánh dấu bề mặt", false),
-        new(null, "DXF_INFO", "Nhãn vật tư và TEXT thông tin", true)
+        new(null, "DXF_INFO", "Nhãn vật tư và MTEXT thông tin", true),
+        new(null, "TEXT_MARK", "Nhãn Part Number", true)
     });
 
     public static string Build(ExportSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var options = new StringBuilder("FLAT PATTERN DXF?AcadVersion=R12");
+        var options = new StringBuilder("FLAT PATTERN DXF?AcadVersion=2010");
         foreach (var layer in LayerOptions)
         {
             if (layer.OptionKey is not null)
-                options.Append('&').Append(layer.OptionKey).Append('=').Append(layer.Name);
+                options.Append('&').Append(layer.OptionKey).Append('=').Append(GetOutputName(settings, layer.Name));
         }
 
         var hiddenLayers = GetInvisibleLayers(settings);
@@ -42,13 +43,14 @@ public static class DxfLayerOptionsBuilder
     {
         ArgumentNullException.ThrowIfNull(settings);
         var hiddenLayers = new List<string>();
-        foreach (var layer in LayerOptions)
+        foreach (var group in LayerOptions.GroupBy(layer => GetOutputName(settings, layer.Name), StringComparer.OrdinalIgnoreCase))
         {
-            if (IsLayerEnabled(settings, layer.Name, layer.DefaultEnabled))
+            if (group.Any(layer => IsLayerEnabled(settings, layer.Name, layer.DefaultEnabled)))
                 continue;
 
-            hiddenLayers.Add(layer.Name);
-            if (layer.Name == "IV_TOOL_CENTER")
+            hiddenLayers.Add(group.Key);
+            if (group.Any(layer => layer.Name == "IV_TOOL_CENTER")
+                && group.Key.Equals("IV_TOOL_CENTER", StringComparison.OrdinalIgnoreCase))
                 hiddenLayers.Add("IV_Tool_center");
         }
 
@@ -67,12 +69,50 @@ public static class DxfLayerOptionsBuilder
     public static int? GetLayerColor(ExportSettings settings, string name)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        if (name.Equals("TEXT_MARK", StringComparison.OrdinalIgnoreCase))
+            return 1;
         if (!settings.LayerColorSettings.TryGetValue(name, out var value))
             return null;
         if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var colorIndex)
             || colorIndex is < 1 or > 255)
             throw new InvalidDataException($"Màu ACI của layer '{name}' phải là số nguyên từ 1 đến 255.");
         return colorIndex;
+    }
+
+    public static string GetOutputName(ExportSettings settings, string sourceName)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
+        return settings.LayerNameSettings.TryGetValue(sourceName, out var configuredName)
+            ? ValidateLayerName(configuredName)
+            : sourceName;
+    }
+
+    public static string ValidateLayerName(string? name)
+    {
+        var normalized = name?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized)
+            || normalized.Any(character => char.IsControl(character) || character is '&' or '=' or ';'))
+            throw new InvalidDataException("Tên layer không được để trống hoặc chứa ký tự &, =, ; hay ký tự điều khiển.");
+        return normalized;
+    }
+
+    public static IReadOnlyDictionary<string, string> GetLayerColors(ExportSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var colors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var layer in LayerOptions)
+        {
+            var color = GetLayerColor(settings, layer.Name);
+            if (color is not int colorIndex)
+                continue;
+            var outputName = GetOutputName(settings, layer.Name);
+            if (colors.TryGetValue(outputName, out var existingColor)
+                && existingColor != colorIndex.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                throw new InvalidDataException($"Các layer cùng tên '{outputName}' đang có màu khác nhau.");
+            colors[outputName] = colorIndex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return colors;
     }
 
     public static string FormatColorChoice(int? colorIndex)

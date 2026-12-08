@@ -56,6 +56,12 @@ public sealed class RibbonCommandSet
         var editPropertiesButton = Define("Sửa Iproperty", "BulkEditProperties",
             "Tìm/thay thế iProperty trực tiếp trong DLL cho các chi tiết trong Assembly.",
             "Sửa Iproperty", IconKind.PropertyEditor, editProperties.Execute);
+        var productVersion = CurrentProductVersion;
+        var versionButton = Define($"v{productVersion}", "ProductVersion",
+            "Phiên bản hiện tại của Inventor DXF Exporter Pro.", $"Inventor DXF Exporter Pro v{productVersion}", IconKind.Info,
+            () => MessageBox.Show(new InventorWindowOwner(_application.MainFrameHWND),
+                $"Inventor DXF Exporter Pro\nPhiên bản: {productVersion}", "Thông tin phiên bản",
+                MessageBoxButtons.OK, MessageBoxIcon.Information));
 
         _userInterfaceEvents = (UserInterfaceEventsSink_Event)_application.UserInterfaceManager.UserInterfaceEvents;
         _resetRibbonHandler = OnResetRibbonInterface;
@@ -65,13 +71,21 @@ public sealed class RibbonCommandSet
         {
             Trace.TraceInformation("Khởi tạo các Ribbon tab DXF Exporter còn thiếu.");
             EnsureRibbonTabs(convertButton, exportButton, bomButton, stepButton, kFactorButton,
-                holeCheckButton, editPropertiesButton);
+                holeCheckButton, editPropertiesButton, versionButton);
         }
     }
 
+    private static string CurrentProductVersion =>
+        typeof(RibbonCommandSet).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
+    private static string CurrentRibbonVersion => "V" + CurrentProductVersion.Replace('.', '_');
+
+    private static string GetRibbonTabInternalName(string ribbonName) =>
+        $"InventorDxfExporter.{ribbonName}.{CurrentRibbonVersion}.Tab";
+
     private bool HasCurrentRibbonTabs() =>
-        HasRibbonTab("Assembly", "InventorDxfExporter.Assembly.V8.Tab")
-        && HasRibbonTab("Part", "InventorDxfExporter.Part.V8.Tab");
+        HasRibbonTab("Assembly", GetRibbonTabInternalName("Assembly"))
+        && HasRibbonTab("Part", GetRibbonTabInternalName("Part"));
 
     private bool HasRibbonTab(string ribbonName, string tabInternalName)
     {
@@ -94,23 +108,31 @@ public sealed class RibbonCommandSet
     private void EnsureRibbonTabs(ButtonDefinition convertButton, ButtonDefinition exportButton,
         ButtonDefinition bomButton, ButtonDefinition stepButton,
         ButtonDefinition kFactorButton, ButtonDefinition holeCheckButton,
-        ButtonDefinition editPropertiesButton)
+        ButtonDefinition editPropertiesButton, ButtonDefinition versionButton)
     {
-        AddTab("Assembly", "DXF Exporter", "InventorDxfExporter.Assembly.V8.Tab",
-            new PanelLayout("Tiền xử lý", "InventorDxfExporter.Assembly.V8.PreProcessingPanel", new[]
+        AddTab("Assembly", "DXF Exporter", GetRibbonTabInternalName("Assembly"),
+            new PanelLayout("Tiền xử lý", $"InventorDxfExporter.Assembly.{CurrentRibbonVersion}.PreProcessingPanel", new[]
             {
                 new ButtonLayout(convertButton), new ButtonLayout(editPropertiesButton),
                 new ButtonLayout(holeCheckButton), new ButtonLayout(kFactorButton)
             }),
-            new PanelLayout("Xử lý", "InventorDxfExporter.Assembly.V8.ProcessingPanel", new[]
+            new PanelLayout("Xử lý", $"InventorDxfExporter.Assembly.{CurrentRibbonVersion}.ProcessingPanel", new[]
             {
                 new ButtonLayout(exportButton), new ButtonLayout(bomButton), new ButtonLayout(stepButton)
+            }),
+            new PanelLayout("Thông tin", $"InventorDxfExporter.Assembly.{CurrentRibbonVersion}.InfoPanel", new[]
+            {
+                new ButtonLayout(versionButton)
             }));
 
-        AddTab("Part", "DXF Exporter", "InventorDxfExporter.Part.V8.Tab",
-            new PanelLayout("Xử lý", "InventorDxfExporter.Part.V8.ProcessingPanel", new[]
+        AddTab("Part", "DXF Exporter", GetRibbonTabInternalName("Part"),
+            new PanelLayout("Xử lý", $"InventorDxfExporter.Part.{CurrentRibbonVersion}.ProcessingPanel", new[]
             {
                 new ButtonLayout(exportButton), new ButtonLayout(bomButton), new ButtonLayout(stepButton)
+            }),
+            new PanelLayout("Thông tin", $"InventorDxfExporter.Part.{CurrentRibbonVersion}.InfoPanel", new[]
+            {
+                new ButtonLayout(versionButton)
             }));
     }
 
@@ -121,10 +143,10 @@ public sealed class RibbonCommandSet
     {
         try
         {
-            if (_definitions.Count < 7)
+            if (_definitions.Count < 8)
                 return;
             EnsureRibbonTabs(_definitions[0], _definitions[1], _definitions[2],
-                _definitions[3], _definitions[4], _definitions[5], _definitions[6]);
+                _definitions[3], _definitions[4], _definitions[5], _definitions[6], _definitions[7]);
         }
         catch (Exception ex)
         {
@@ -134,21 +156,6 @@ public sealed class RibbonCommandSet
 
     private void RemoveRetiredRibbonTabs()
     {
-        var retiredTabNames = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "InventorDxfExporter.Assembly.V1.UtilitiesTab",
-            "InventorDxfExporter.Part.V1.UtilitiesTab",
-            "InventorDxfExporter.Assembly.V3.Tab",
-            "InventorDxfExporter.Part.V3.Tab",
-            "InventorDxfExporter.Assembly.V4.Tab",
-            "InventorDxfExporter.Part.V4.Tab",
-            "InventorDxfExporter.Assembly.V5.Tab",
-            "InventorDxfExporter.Part.V5.Tab",
-            "InventorDxfExporter.Assembly.V6.Tab",
-            "InventorDxfExporter.Part.V6.Tab",
-            "InventorDxfExporter.Assembly.V7.Tab",
-            "InventorDxfExporter.Part.V7.Tab"
-        };
         foreach (var ribbonName in new[] { "Assembly", "Part" })
         {
             try
@@ -157,7 +164,9 @@ public sealed class RibbonCommandSet
                 for (var index = tabs.Count; index >= 1; index--)
                 {
                     var tab = tabs[index];
-                    if (!retiredTabNames.Contains(tab.InternalName))
+                    var ownedPrefix = $"InventorDxfExporter.{ribbonName}.";
+                    if (!tab.InternalName.StartsWith(ownedPrefix, StringComparison.Ordinal)
+                        || string.Equals(tab.InternalName, GetRibbonTabInternalName(ribbonName), StringComparison.Ordinal))
                         continue;
 
                     try
@@ -324,6 +333,11 @@ public sealed class RibbonCommandSet
                 graphics.DrawLine(accent, 34, 43, 45, 43);
                 graphics.DrawLine(accent, 40, 37, 40, 49);
                 break;
+            case IconKind.Info:
+                graphics.DrawEllipse(blue, 10, 10, 44, 44);
+                using (var infoFont = new System.Drawing.Font("Segoe UI", 34, System.Drawing.FontStyle.Bold))
+                    graphics.DrawString("i", infoFont, blueFill, 24, 5);
+                break;
         }
         return bitmap;
     }
@@ -365,7 +379,7 @@ public sealed class RibbonCommandSet
         _definitions.Clear();
     }
 
-    private enum IconKind { Convert, Dxf, Bom, Step, KFactor, HoleCheck, PropertyEditor }
+    private enum IconKind { Convert, Dxf, Bom, Step, KFactor, HoleCheck, PropertyEditor, Info }
     private sealed record PanelLayout(string Caption, string InternalName, ButtonLayout[] Buttons);
     private sealed record ButtonLayout(ButtonDefinition Definition);
     private sealed record IconPair(System.Drawing.Bitmap StandardBitmap, System.Drawing.Bitmap LargeBitmap, object StandardPicture, object LargePicture);

@@ -3,6 +3,7 @@ using InventorDxfExporter.Services;
 using InventorDxfExporter.Settings;
 using ClosedXML.Excel;
 using System.Globalization;
+using System.Text.Json;
 
 var valid = new[]
 {
@@ -33,12 +34,30 @@ var layerSettings = new ExportSettings();
 layerSettings.LayerSettings["IV_BEND_UP"] = "True";
 layerSettings.LayerSettings["IV_BEND_DOWN"] = "True";
 var fallbackOptions = DxfLayerOptionsBuilder.Build(layerSettings);
-Require(fallbackOptions.Contains("AcadVersion=R12", StringComparison.Ordinal), "R12 was not selected.");
+Require(fallbackOptions.Contains("AcadVersion=2010", StringComparison.Ordinal), "The compatible 2010 DXF version was not selected.");
+var infoTextSettings = new ExportSettings { AddInfoText = true };
+Require(DxfLayerOptionsBuilder.Build(infoTextSettings).Contains("AcadVersion=2010", StringComparison.Ordinal),
+    "MTEXT output must use the compatible 2010 DXF version.");
 Require(fallbackOptions.Contains("BendUpLayer=IV_BEND_UP", StringComparison.Ordinal), "The selected bend-up layer was not mapped.");
 Require(fallbackOptions.Contains("BendDownLayer=IV_BEND_DOWN", StringComparison.Ordinal), "The selected bend-down layer was not mapped.");
 Require(fallbackOptions.Contains("InvisibleLayers=IV_TOOL_CENTER;IV_Tool_center;IV_ARC_CENTERS;IV_TANGENT;IV_FEATURE_PROFILES;IV_UNCONSUMED_SKETCHES;IV_ROLL_TANGENT;IV_ROLL;IV_MARK_SURFACE", StringComparison.Ordinal),
     "The fallback options do not hide every unchecked layer.");
 Require(!fallbackOptions.Contains("LineType=", StringComparison.Ordinal), "DXF options must omit unsupported line-type settings.");
+Require(!DxfLayerOptionsBuilder.GetInvisibleLayers(layerSettings).Contains("TEXT_MARK", StringComparer.OrdinalIgnoreCase),
+    "The Part Number layer should be enabled by default.");
+var hiddenPartNumberLayer = new ExportSettings();
+hiddenPartNumberLayer.LayerSettings["TEXT_MARK"] = "False";
+Require(DxfLayerOptionsBuilder.GetInvisibleLayers(hiddenPartNumberLayer).Contains("TEXT_MARK", StringComparer.OrdinalIgnoreCase),
+    "The Part Number layer could not be disabled in layer settings.");
+Require(DxfLayerOptionsBuilder.GetLayerColor(new ExportSettings(), "TEXT_MARK") == 1,
+    "The Part Number layer must use red ACI color 1.");
+var sharedLayerNames = new ExportSettings();
+sharedLayerNames.LayerNameSettings["IV_OUTER_PROFILE"] = "SHARED_PROFILE";
+sharedLayerNames.LayerNameSettings["IV_INTERIOR_PROFILES"] = "SHARED_PROFILE";
+var sharedLayerOptions = DxfLayerOptionsBuilder.Build(sharedLayerNames);
+Require(sharedLayerOptions.Contains("OuterProfileLayer=SHARED_PROFILE", StringComparison.Ordinal)
+    && sharedLayerOptions.Contains("InteriorProfilesLayer=SHARED_PROFILE", StringComparison.Ordinal),
+    "Different source layers must be allowed to target one shared output layer name.");
 var surfaceLayerEnabled = new ExportSettings();
 surfaceLayerEnabled.LayerSettings["IV_MARK_SURFACE"] = "True";
 Require(!DxfLayerOptionsBuilder.Build(surfaceLayerEnabled).Contains("IV_MARK_SURFACE", StringComparison.Ordinal),
@@ -77,13 +96,15 @@ Require(UiNumberParser.ParseDecimal("2,5", vietnameseCulture) == 2.5M,
 Require(UiNumberParser.ParseDecimal("2.5", vietnameseCulture) == 2.5M,
     "Invariant decimal-point input was not accepted under vi-VN.");
 var callerSettings = new ExportSettings { OutputRoot = "original" };
+callerSettings.LayerNameSettings["IV_OUTER_PROFILE"] = "PROFILE";
 callerSettings.LayerSettings["IV_TOOL_CENTER"] = "False";
 callerSettings.LayerColorSettings["IV_MARK_SURFACE"] = "3";
 callerSettings.MergeDxfFiles = true;
 callerSettings.DxfMergeSpacing = 300;
+callerSettings.DxfMergeSpacingY = 180;
 callerSettings.DxfMergeOrientation = "Kết hợp ngang + dọc";
 callerSettings.DxfMergeSheetsPerRow = 2;
-callerSettings.CenterQuantityPartNumber = true;
+callerSettings.InsertTextMarkAtCenter = true;
 callerSettings.DeleteIndividualDxfAfterMerge = true;
 var workingSettings = new ExportSettings();
 ExportSettingsSnapshot.From(callerSettings).Apply(workingSettings);
@@ -95,12 +116,29 @@ Require(callerSettings.OutputRoot == "original" && callerSettings.LayerSettings[
 Require(callerSettings.LayerColorSettings["IV_MARK_SURFACE"] == "3"
     && workingSettings.LayerColorSettings["IV_MARK_SURFACE"] == "5",
     "Editing an ExportSettings working copy changed the caller's layer colors.");
-Require(workingSettings.MergeDxfFiles && workingSettings.DxfMergeSpacing == 300
+Require(callerSettings.LayerNameSettings["IV_OUTER_PROFILE"] == "PROFILE"
+    && workingSettings.LayerNameSettings["IV_OUTER_PROFILE"] == "PROFILE",
+    "Output layer names were not copied through ExportSettingsSnapshot.");
+Require(workingSettings.MergeDxfFiles && workingSettings.DxfMergeSpacingX == 300
+    && workingSettings.DxfMergeSpacingY == 180
     && workingSettings.DxfMergeOrientation == "Kết hợp ngang + dọc"
     && workingSettings.DxfMergeSheetsPerRow == 2,
     "DXF merge settings were not copied through ExportSettingsSnapshot.");
-Require(callerSettings.CenterQuantityPartNumber && workingSettings.CenterQuantityPartNumber,
-    "The center quantity/Part Number setting was not copied through ExportSettingsSnapshot.");
+var legacySpacingSnapshot = JsonSerializer.Deserialize<ExportSettingsSnapshot>("{\"DxfMergeSpacing\":475}")
+    ?? throw new InvalidDataException("Legacy merge settings could not be deserialized.");
+var migratedSpacingSettings = new ExportSettings();
+legacySpacingSnapshot.Apply(migratedSpacingSettings);
+Require(migratedSpacingSettings.DxfMergeSpacingX == 475 && migratedSpacingSettings.DxfMergeSpacingY == 475,
+    "A legacy single-spacing setting was not migrated to both layout axes.");
+var legacyPartNumberSnapshot = JsonSerializer.Deserialize<ExportSettingsSnapshot>("{\"LayerSettings\":{\"DXF_PART_NUMBER\":\"False\"}}")
+    ?? throw new InvalidDataException("Legacy Part Number layer settings could not be deserialized.");
+var migratedPartNumberSettings = new ExportSettings();
+legacyPartNumberSnapshot.Apply(migratedPartNumberSettings);
+Require(migratedPartNumberSettings.LayerSettings.TryGetValue("TEXT_MARK", out var migratedPartNumberEnabled)
+    && migratedPartNumberEnabled == "False",
+    "The legacy DXF_PART_NUMBER layer toggle was not migrated to TEXT_MARK.");
+Require(callerSettings.InsertTextMarkAtCenter && workingSettings.InsertTextMarkAtCenter,
+    "The center Text_Mark setting was not copied through ExportSettingsSnapshot.");
 Require(callerSettings.DeleteIndividualDxfAfterMerge && workingSettings.DeleteIndividualDxfAfterMerge,
     "The delete-individual-DXF setting was not copied through ExportSettingsSnapshot.");
 var mergeSortItems = DxfMergeLayout.SortItems(new[]
@@ -121,6 +159,29 @@ Require(DxfMergeLayout.CreateCenterLabel(mergeSortItems[0]) == "ss400-thin-low -
 Require(DxfMergeLayout.CreatePartNumberLabel(new ExportItem(
         "apf.ipt", "APF detail", "ZAM", "T1.4", 1, PartNumber: "APF 5.1 T14")) == "APF 5.1 T14",
     "The separate Part Number label must contain only the Part Number without a title.");
+var filteredItems = DxfExportFilter.FilterItems(mergeSortItems, new[] { "ss400" }, new[] { "T1.2" });
+Require(filteredItems.Count == 2 && filteredItems.All(item => item.Material == "SS400" && item.Thickness == "T1.2"),
+    "The material and thickness filters must be combined and compared case-insensitively.");
+var materialThicknessItems = new[]
+{
+    new ExportItem("zam-3.ipt", "ZAM 3 mm", "ZAM", "T3", 1),
+    new ExportItem("ss400-2.ipt", "SS400 2 mm", "SS400", "T2", 1),
+    new ExportItem("ss400-1.5.ipt", "SS400 1.5 mm", "SS400", "T1.5", 1)
+};
+Require(DxfExportFilter.FilterItems(materialThicknessItems, new[] { "SS400" }, new[] { "T3" }).Count == 0
+    && DxfExportFilter.FilterItems(materialThicknessItems, new[] { "SS400" }, new[] { "T2" })
+        .Single().DetailName == "SS400 2 mm",
+    "The detail filter must never show a material/thickness combination that does not exist.");
+Require(DxfExportFilter.GetThicknessChoices(
+        DxfExportFilter.FilterItems(materialThicknessItems, new[] { "ZAM" }, null))
+        .Select(choice => choice.Value).SequenceEqual(new[] { "T3" })
+    && DxfExportFilter.GetMaterialChoices(
+        DxfExportFilter.FilterItems(materialThicknessItems, null, new[] { "T1.5" }))
+        .Select(choice => choice.Value).SequenceEqual(new[] { "SS400" }),
+    "Material and thickness filter options must constrain each other to existing combinations.");
+Require(DxfExportFilter.FilterItems(mergeSortItems, null, null).Count == mergeSortItems.Count
+    && DxfExportFilter.FilterItems(mergeSortItems, Array.Empty<string>(), new[] { "T1.2" }).Count == 0,
+    "Unfiltered export must include all items and an empty selection must include none.");
 Require(!new ExportSettings { MergeDxfFiles = true, DeleteIndividualDxfAfterMerge = true }.ShouldWriteIndividualDxf
     && new ExportSettings { MergeDxfFiles = true, DeleteIndividualDxfAfterMerge = false }.ShouldWriteIndividualDxf
     && new ExportSettings { MergeDxfFiles = false, DeleteIndividualDxfAfterMerge = true }.ShouldWriteIndividualDxf,
@@ -129,8 +190,18 @@ Require(DxfProcessor.RowLabelGutterWidth == 700
     && DxfProcessor.RowLabelTextHeight == 35
     && DxfProcessor.RowLabelLineGap == 100,
     "Combined row labels must use a 700 gutter, height 35, and 100 line gap.");
-Require(DxfMergeLayout.CreateMergedOutputName(@"C:\Assemblies\LV3.1.iam") == "LV3.1 - Merged_DXF.dxf",
-    "Merged DXF filename must use the Assembly stem and Merged_DXF suffix.");
+Require(DxfMergeLayout.CreateMergedOutputName(@"C:\Assemblies\LV3.1.iam", new[]
+    {
+        new ExportItem("a.ipt", "A", "SS400", "T1.5", 1),
+        new ExportItem("b.ipt", "B", "SS400", "T1.5", 2)
+    }) == "LV3.1_SS400_T1.5_Merged.dxf",
+    "Merged DXF filename must include the Assembly stem, material, thickness, and Merged suffix.");
+Require(DxfMergeLayout.CreateMergedOutputName(@"C:\Assemblies\LV3.1.iam", new[]
+    {
+        new ExportItem("a.ipt", "A", "SS400", "T1.5", 1),
+        new ExportItem("b.ipt", "B", "ZAM", "T2", 2)
+    }) == "LV3.1_Mixed_Mixed_Merged.dxf",
+    "Merged DXF filename must identify varying materials and thicknesses without mislabeling the combined output.");
 Require(DxfProcessor.CalculateCenterTextHeight(1000, 500, "LV50_117 - 12") <= DxfProcessor.CenterLabelMaxHeight
     && DxfProcessor.CenterLabelMaxHeight == 17.5,
     "Center text should be capped at half of the former 35 height.");
@@ -173,6 +244,9 @@ try
     var settingsRoundTripStore = new ExportSettingsStore(Path.Combine(tempDirectory, "export-settings.json"));
     settingsRoundTripStore.Save(callerSettings);
     var savedSettings = settingsRoundTripStore.Load();
+    Require(savedSettings.LayerNameSettings.TryGetValue("IV_OUTER_PROFILE", out var savedLayerName)
+        && savedLayerName == "PROFILE",
+        "A custom output layer name was not persisted in the export settings.");
     Require(savedSettings.LayerColorSettings.TryGetValue("IV_MARK_SURFACE", out var savedColor)
         && savedColor == "3",
         "A selected layer color was not persisted in the export settings.");
@@ -216,6 +290,17 @@ try
         && groupedOffsets[2].X == 0
         && groupedOffsets[2].Y == 350,
         "A different material was placed on an existing material row.");
+    var independentSpacingOffsets = DxfProcessor.CalculateOffsets(
+        mergeBounds,
+        100,
+        250,
+        "Kết hợp ngang + dọc",
+        2,
+        new[] { "Steel", "Steel", "Aluminum" });
+    Require(independentSpacingOffsets[1].X == 200
+        && independentSpacingOffsets[2].X == 0
+        && independentSpacingOffsets[2].Y == 300,
+        "Independent X/Y spacing was not applied to horizontal placement and row separation.");
     var labeledOffsets = DxfProcessor.CalculateOffsets(
         mergeBounds,
         300,
@@ -268,6 +353,33 @@ try
         "Merged DXF output was invalid or did not preserve every input entity.");
     Require(mergedLines.Contains("301"),
         "The merged DXF did not place the next material on its own row.");
+    var mergedEntityHandles = GetEntityHandles(mergedLines);
+    Require(mergedEntityHandles.Count == DxfProcessor.CountDxfEntities(mergedLines)
+        && mergedEntityHandles.Distinct(StringComparer.OrdinalIgnoreCase).Count() == mergedEntityHandles.Count
+        && GetDxfHandleValues(mergedLines).Distinct(StringComparer.OrdinalIgnoreCase).Count() == GetDxfHandleValues(mergedLines).Count
+        && ParseHexHandle(GetHeaderVariableValue(mergedLines, "$HANDSEED")) > GetDxfHandleValues(mergedLines)
+            .Select(ParseHexHandle).DefaultIfEmpty(0UL).Max(),
+        "Merged entities and table records must have unique handles and a valid $HANDSEED.");
+
+    var handledDxfA = Path.Combine(tempDirectory, "handled-merge-a.dxf");
+    var handledDxfB = Path.Combine(tempDirectory, "handled-merge-b.dxf");
+    var handledMergeOutput = Path.Combine(tempDirectory, "handled-merge-output.dxf");
+    File.WriteAllLines(handledDxfA, CreateHandledDxf("20", "10", "60"), DxfProcessor.DxfEncoding());
+    File.WriteAllLines(handledDxfB, CreateHandledDxf("20", "11", "60"), DxfProcessor.DxfEncoding());
+    var handleMergeWarnings = new DxfProcessor().Merge(
+        new[] { handledDxfA, handledDxfB }, handledMergeOutput, 300,
+        "Hàng ngang (trái \u2192 phải)", 20);
+    var handledMergeLines = File.ReadAllLines(handledMergeOutput, DxfProcessor.DxfEncoding());
+    Require(DxfProcessor.ValidateDxfLines(handledMergeLines)
+        && handleMergeWarnings.Count == 0
+        && GetEntityHandles(handledMergeLines).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 2
+        && GetDxfHandleValues(handledMergeLines).Distinct(StringComparer.OrdinalIgnoreCase).Count() == GetDxfHandleValues(handledMergeLines).Count
+        && ParseHexHandle(GetHeaderVariableValue(handledMergeLines, "$HANDSEED")) > GetDxfHandleValues(handledMergeLines)
+            .Select(ParseHexHandle).DefaultIfEmpty(0UL).Max()
+        && GetEntityOwnerHandles(handledMergeLines).All(handle => handle == "70")
+        && GetTableRecordProperty(handledMergeLines, "STYLE", "Standard", "5") == "55"
+        && GetGroupCodeValues(handledMergeLines, "340").Contains("55"),
+        "Merging source files must remap copied IDs while preserving existing symbol-table handles and their references.");
 
     var labeledMergedOutput = Path.Combine(tempDirectory, "merged-with-labels.dxf");
     new DxfProcessor().Merge(
@@ -283,13 +395,19 @@ try
             "DO DAY: 1.2\nVAT LIEU: SS400",
             "DO DAY: 1.5\nVAT LIEU: SS400"
         },
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["DXF_INFO"] = "3" },
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["DXF_INFO"] = "3",
+            ["TEXT_MARK"] = "1"
+        },
         new[] { "ss400-thin-low - 02", "ss400-thin-high - 05", "ss400-mid - 01" },
         new[] { "ss400-thin-low", "ss400-thin-high", "ss400-mid" });
     var labeledMergedLines = File.ReadAllLines(labeledMergedOutput, DxfProcessor.DxfEncoding());
     Require(DxfProcessor.ValidateDxfLines(labeledMergedLines)
-        && DxfProcessor.CountDxfEntities(labeledMergedLines) == 13,
-        "The combined DXF did not add row labels, center labels, and separate Part Number labels.");
+        && DxfProcessor.CountDxfEntities(labeledMergedLines) == 13
+        && GetEntityHandles(labeledMergedLines).Count == 13
+        && GetEntityHandles(labeledMergedLines).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 13,
+        "The combined DXF did not add row labels, center labels, and separate Part Number labels with unique handles.");
     Require(labeledMergedLines.Contains("DO DAY: 1.2")
         && labeledMergedLines.Contains("VAT LIEU: SS400")
         && labeledMergedLines.Contains("DO DAY: 1.5")
@@ -302,16 +420,38 @@ try
         && labeledMergedLines.Contains("ss400-mid")
         && !labeledMergedLines.Contains("SO LUONG:")
         && !labeledMergedLines.Contains("PART NUMBER:")
-        && GetLayerProperty(labeledMergedLines, "DXF_INFO", "62") == "3",
-        "Center and separate Part Number labels must omit prefixes and preserve the DXF_INFO color.");
+        && GetLayerProperty(labeledMergedLines, "DXF_INFO", "62") == "3"
+        && GetLayerProperty(labeledMergedLines, "TEXT_MARK", "62") == "1",
+        "Center labels and Part Number labels must use their separate configured layers and colors.");
     var lowerPartNumber = FindTextEntity(labeledMergedLines, "ss400-thin-low");
     Require(Math.Abs(-double.Parse(lowerPartNumber.Y, CultureInfo.InvariantCulture)
             - double.Parse(lowerPartNumber.Height, CultureInfo.InvariantCulture)
             - DxfProcessor.PartNumberLabelGap) < 0.001
-        && DxfProcessor.PartNumberLabelGap == 150,
-        "The separate Part Number text must be placed 150 mm below its merged part.");
-    Require(GetLayerTableCount(labeledMergedLines) == 1,
-        "The new row-label layer was not reflected in the LAYER table count.");
+        && DxfProcessor.PartNumberLabelGap == 300
+        && lowerPartNumber.Layer == "TEXT_MARK",
+        "The separate Part Number text must use its dedicated layer and sit 300 mm below its merged part.");
+    Require(GetLayerTableCount(labeledMergedLines) == 2,
+        "The row-label and Part Number layers were not reflected in the LAYER table count.");
+    var mergedHandleValues = GetDxfHandleValues(labeledMergedLines);
+    var mergedTablesComplete = AreTableRecordsComplete(labeledMergedLines);
+    Require(mergedTablesComplete
+        && mergedHandleValues.Distinct(StringComparer.OrdinalIgnoreCase).Count() == mergedHandleValues.Count,
+        $"Merged tables must have consistent counts and unique handles. Complete={mergedTablesComplete}; "
+        + $"layers={string.Join(',', GetTableRecordNames(labeledMergedLines, "LAYER"))}/{GetLayerTableCount(labeledMergedLines)}; "
+        + $"styles={string.Join(',', GetTableRecordNames(labeledMergedLines, "STYLE"))}/{GetTableRecordCount(labeledMergedLines, "STYLE")}; "
+        + $"handles={mergedHandleValues.Count}/{mergedHandleValues.Distinct(StringComparer.OrdinalIgnoreCase).Count()}.");
+
+    var existingTextMarkInput = Path.Combine(tempDirectory, "existing-text-mark.dxf");
+    var existingTextMarkOutput = Path.Combine(tempDirectory, "existing-text-mark-merged.dxf");
+    File.WriteAllLines(existingTextMarkInput,
+        CreateLayerDxfForEntityLayer("TEXT_MARK", ("0", 7), ("TEXT_MARK", 7)), DxfProcessor.DxfEncoding());
+    new DxfProcessor().Merge(
+        new[] { existingTextMarkInput }, existingTextMarkOutput, 0,
+        "Hàng ngang (trái \u2192 phải)", 1, partNumberLabels: new[] { "PN-RED" });
+    var existingTextMarkLines = File.ReadAllLines(existingTextMarkOutput, DxfProcessor.DxfEncoding());
+    Require(GetLayerProperty(existingTextMarkLines, "TEXT_MARK", "62") == "1"
+        && FindTextEntity(existingTextMarkLines, "PN-RED").Layer == "TEXT_MARK",
+        "An existing TEXT_MARK layer must be reset to red and contain the separate Part Number label.");
 
     var layerInputA = Path.Combine(tempDirectory, "layer-merge-a.dxf");
     var layerInputB = Path.Combine(tempDirectory, "layer-merge-b.dxf");
@@ -335,8 +475,9 @@ try
     Require(GetLayerTableCount(layerMergedLines) == 2,
         "The merged LAYER table count does not match the retained layer records.");
     Require(layerWarnings.Count == 1
-        && layerWarnings[0].Contains("IV_MARK_SURFACE", StringComparison.Ordinal),
-        "A conflicting layer definition was not reported while the merge continued.");
+        && layerWarnings[0].Contains("IV_MARK_SURFACE", StringComparison.Ordinal)
+        && !layerWarnings[0].Contains("layer-merge-", StringComparison.Ordinal),
+        "Conflicting layer definitions must be reported once in a concise summary.");
 
     var colorInput = Path.Combine(tempDirectory, "color-input.dxf");
     var colorOutput = Path.Combine(tempDirectory, "color-output.dxf");
@@ -419,12 +560,44 @@ try
     DxfProcessor.AddInfoTextToDxf(textDxf,
         new ExportItem("part.ipt", "Bracket", "SS400", "T2", 3, PartNumber: "PN-42"),
         "Căn giữa", 10, 15, -20);
-    Require(DxfProcessor.ValidateDxfLines(textDxf), "TEXT insertion produced an invalid DXF.");
-    Require(DxfProcessor.CountDxfEntities(textDxf) == 5, "TEXT insertion did not add exactly four entities.");
+    Require(DxfProcessor.ValidateDxfLines(textDxf), "MTEXT insertion produced an invalid DXF.");
+    Require(DxfProcessor.CountDxfEntities(textDxf) == 2, "The information block was not inserted as one MTEXT entity.");
     Require(textDxf.Contains("DXF_INFO") && textDxf.Contains("DXF_INFO_STYLE"),
-        "TEXT layer/style entries were not added to the DXF tables.");
-    Require(textDxf.Any(line => string.Equals(line, "PART NUMBER: PN-42", StringComparison.Ordinal)),
-        "DXF info text must use the Part Number instead of the detail name.");
+        "MTEXT layer/style entries were not added to the DXF tables.");
+    Require(textDxf.Contains("MTEXT")
+        && textDxf.Any(line => string.Equals(
+            line, "DO DAY: 2\\PSO LUONG: 3\\PVAT LIEU: SS400\\PPART NUMBER: PN-42", StringComparison.Ordinal)),
+        "The single MTEXT must contain thickness, quantity, material, and Part Number.");
+    Require(GetEntityPropertyValues(textDxf, "MTEXT", "100")
+            .SequenceEqual(new[] { "AcDbEntity", "AcDbMText" })
+        && GetEntityHandles(textDxf).Count == DxfProcessor.CountDxfEntities(textDxf)
+        && GetDxfHandleValues(textDxf).Distinct(StringComparer.OrdinalIgnoreCase).Count() == GetDxfHandleValues(textDxf).Count
+        && ParseHexHandle(GetHeaderVariableValue(textDxf, "$HANDSEED")) > GetDxfHandleValues(textDxf)
+            .Select(ParseHexHandle).DefaultIfEmpty(0UL).Max(),
+        "Generated MTEXT must include its DXF subclass markers, a unique handle, and an updated $HANDSEED.");
+    var customTextDxf = CreateDxfWithTables();
+    AddDuplicateTextStyleRecords(customTextDxf, "Text_Mark_CNC");
+    DxfProcessor.AddInfoTextToDxf(customTextDxf,
+        new ExportItem("part.ipt", "Bracket", "SS400", "T2", 3, PartNumber: "PN-42"),
+        "Căn giữa", 10, 15, -20, "CUSTOM_INFO", "TEXT_MARK", addCenterTextMark: true);
+    Require(FindEntityProperty(customTextDxf, "MTEXT", "7") == "DXF_INFO_STYLE"
+        && FindEntityProperty(customTextDxf, "MTEXT", "8") == "CUSTOM_INFO"
+        && FindTextEntity(customTextDxf, "PN-42").Layer == "TEXT_MARK"
+        && FindTextEntity(customTextDxf, "PN-42").Style == "Text_Mark_CNC"
+        && GetLayerProperty(customTextDxf, "TEXT_MARK", "62") == "1"
+        && customTextDxf.Contains("Text_Mark_CNC")
+        && GetEntityPropertyValues(customTextDxf, "MTEXT", "100")
+            .SequenceEqual(new[] { "AcDbEntity", "AcDbMText" })
+        && GetEntityPropertyValues(customTextDxf, "TEXT", "100")
+            .SequenceEqual(new[] { "AcDbEntity", "AcDbText", "AcDbText" })
+        && GetEntityHandles(customTextDxf).Count == DxfProcessor.CountDxfEntities(customTextDxf)
+        && GetDxfHandleValues(customTextDxf).Distinct(StringComparer.OrdinalIgnoreCase).Count() == GetDxfHandleValues(customTextDxf).Count
+        && GetTableRecordNames(customTextDxf, "STYLE").Count == 2
+        && GetTableRecordNames(customTextDxf, "STYLE").Distinct(StringComparer.OrdinalIgnoreCase).Count() == 2
+        && GetTableRecordCount(customTextDxf, "STYLE") == 2
+        && GetTableRecordCount(customTextDxf, "LAYER") == 2
+        && AreTableRecordsComplete(customTextDxf),
+        "Text insertion must deduplicate styles and normalize symbol-table handles, owners, subclasses, and counts.");
 
     var retiredIniPath = Path.Combine(tempDirectory, "retired-settings.ini");
     File.WriteAllLines(retiredIniPath, ["OutputRoot=old-output"]);
@@ -434,7 +607,7 @@ try
     Require(exportSettings.OutputRoot != "old-output",
         "Settings from the retired INI format must not be imported.");
     exportSettings.AddInfoText = true;
-    exportSettings.CenterQuantityPartNumber = true;
+    exportSettings.InsertTextMarkAtCenter = true;
     exportSettings.TextAlignment = "Căn trái";
     exportSettings.TextHeight = 12.5;
     exportSettings.TextLineGap = 22;
@@ -449,7 +622,7 @@ try
     exportSettings.LayerSettings["IV_MARK_SURFACE"] = "True";
     exportSettingsStore.Save(exportSettings);
     var reloadedSettings = exportSettingsStore.Load();
-    Require(reloadedSettings.AddInfoText && reloadedSettings.CenterQuantityPartNumber
+    Require(reloadedSettings.AddInfoText && reloadedSettings.InsertTextMarkAtCenter
         && reloadedSettings.TextAlignment == "Căn trái"
         && reloadedSettings.TextHeight == 12.5
         && reloadedSettings.TextLineGap == 22
@@ -461,6 +634,13 @@ try
         && reloadedSettings.LayerSettings["iv_bend_up"] == "True"
         && reloadedSettings.LayerSettings["iv_mark_surface"] == "True",
         "Application settings were not persisted in the current JSON format.");
+    var legacyCenterSettings = JsonSerializer.Deserialize<ExportSettingsSnapshot>(
+        "{\"CenterQuantityPartNumber\":true}")
+        ?? throw new InvalidDataException("Legacy center-label settings could not be deserialized.");
+    var migratedCenterSettings = new ExportSettings();
+    legacyCenterSettings.Apply(migratedCenterSettings);
+    Require(migratedCenterSettings.InsertTextMarkAtCenter,
+        "The previous center-label setting was not migrated to the center Text_Mark option.");
     var legacySettingsPath = Path.Combine(tempDirectory, "legacy-ExportSettings.json");
     File.WriteAllText(legacySettingsPath, "{\"ConvFilter\":\"LEGACY\"}");
     var legacySettings = new ExportSettingsStore(legacySettingsPath).Load();
@@ -585,7 +765,8 @@ static void Require(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
-static (string X, string Y, string Height) FindTextEntity(IReadOnlyList<string> lines, string text)
+static (string X, string Y, string Height, string Layer, string Style) FindTextEntity(
+    IReadOnlyList<string> lines, string text)
 {
     var inEntities = false;
     for (var index = 0; index < lines.Count - 1; index += 2)
@@ -603,21 +784,418 @@ static (string X, string Y, string Height) FindTextEntity(IReadOnlyList<string> 
         string? x = null;
         string? y = null;
         string? height = null;
+        string? layer = null;
+        string? style = null;
+        var matchesText = false;
         for (var property = index + 2; property < lines.Count - 1 && lines[property].Trim() != "0"; property += 2)
         {
             var propertyCode = lines[property].Trim();
             if (propertyCode == "10") x = lines[property + 1].Trim();
             else if (propertyCode == "20") y = lines[property + 1].Trim();
             else if (propertyCode == "40") height = lines[property + 1].Trim();
+            else if (propertyCode == "8") layer = lines[property + 1].Trim();
+            else if (propertyCode == "7") style = lines[property + 1].Trim();
             else if (propertyCode == "1"
                 && lines[property + 1].Trim().Equals(text, StringComparison.Ordinal))
-                return (x ?? throw new InvalidDataException("TEXT entity is missing X."),
-                    y ?? throw new InvalidDataException("TEXT entity is missing Y."),
-                    height ?? throw new InvalidDataException("TEXT entity is missing height."));
+                matchesText = true;
+        }
+        if (matchesText)
+        {
+            return (x ?? throw new InvalidDataException("TEXT entity is missing X."),
+                y ?? throw new InvalidDataException("TEXT entity is missing Y."),
+                height ?? throw new InvalidDataException("TEXT entity is missing height."),
+                layer ?? throw new InvalidDataException("TEXT entity is missing layer."),
+                style ?? string.Empty);
         }
     }
     throw new InvalidOperationException("Could not find TEXT entity: " + text);
 }
+
+static string? FindEntityProperty(IReadOnlyList<string> lines, string entityName, string propertyCode)
+{
+    var inEntities = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase))
+        {
+            inEntities = true;
+            continue;
+        }
+        if (!inEntities || code != "0" || !value.Equals(entityName, StringComparison.OrdinalIgnoreCase))
+            continue;
+
+        for (var property = index + 2; property < lines.Count - 1 && lines[property].Trim() != "0"; property += 2)
+            if (lines[property].Trim() == propertyCode)
+                return lines[property + 1].Trim();
+    }
+    return null;
+}
+
+static void AddDuplicateTextStyleRecords(List<string> lines, string styleName)
+{
+    for (var index = 0; index < lines.Count - 5; index += 2)
+    {
+        if (lines[index].Trim() != "0"
+            || !lines[index + 1].Trim().Equals("TABLE", StringComparison.OrdinalIgnoreCase)
+            || lines[index + 2].Trim() != "2"
+            || !lines[index + 3].Trim().Equals("STYLE", StringComparison.OrdinalIgnoreCase))
+            continue;
+
+        var end = index + 4;
+        while (end < lines.Count - 1
+            && !(lines[end].Trim() == "0"
+                && lines[end + 1].Trim().Equals("ENDTAB", StringComparison.OrdinalIgnoreCase)))
+            end += 2;
+        var record = new[]
+        {
+            "0", "STYLE", "2", styleName, "70", "0", "40", "0", "41", "1",
+            "50", "0", "71", "0", "42", "10", "3", "txt.shx", "4", ""
+        };
+        lines.InsertRange(end, record);
+        lines.InsertRange(end + record.Length, record);
+        return;
+    }
+
+    throw new InvalidOperationException("Could not find STYLE table to create duplicate fixture entries.");
+}
+
+static List<string> GetTableRecordNames(IReadOnlyList<string> lines, string tableName)
+{
+    var names = new List<string>();
+    var inTables = false;
+    var inTargetTable = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("TABLES", StringComparison.OrdinalIgnoreCase))
+        {
+            inTables = true;
+            continue;
+        }
+        if (inTables && code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            break;
+        if (!inTables)
+            continue;
+        if (code == "0" && value.Equals("TABLE", StringComparison.OrdinalIgnoreCase))
+        {
+            inTargetTable = index + 3 < lines.Count
+                && lines[index + 2].Trim() == "2"
+                && lines[index + 3].Trim().Equals(tableName, StringComparison.OrdinalIgnoreCase);
+            continue;
+        }
+        if (inTargetTable && code == "0" && value.Equals("ENDTAB", StringComparison.OrdinalIgnoreCase))
+            inTargetTable = false;
+        else if (inTargetTable && code == "0" && value.Equals(tableName, StringComparison.OrdinalIgnoreCase))
+        {
+            var nameIndex = index + 2;
+            while (nameIndex < lines.Count - 1 && lines[nameIndex].Trim() != "0")
+            {
+                if (lines[nameIndex].Trim() == "2")
+                {
+                    names.Add(lines[nameIndex + 1].Trim());
+                    break;
+                }
+                nameIndex += 2;
+            }
+        }
+    }
+    return names;
+}
+
+static string? GetTableRecordProperty(
+    IReadOnlyList<string> lines,
+    string tableName,
+    string recordName,
+    string propertyCode)
+{
+    var inTables = false;
+    var inTargetTable = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("TABLES", StringComparison.OrdinalIgnoreCase))
+        {
+            inTables = true;
+            continue;
+        }
+        if (inTables && code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            break;
+        if (!inTables)
+            continue;
+        if (code == "0" && value.Equals("TABLE", StringComparison.OrdinalIgnoreCase))
+        {
+            inTargetTable = index + 3 < lines.Count
+                && lines[index + 2].Trim() == "2"
+                && lines[index + 3].Trim().Equals(tableName, StringComparison.OrdinalIgnoreCase);
+            continue;
+        }
+        if (!inTargetTable || code != "0" || !value.Equals(tableName, StringComparison.OrdinalIgnoreCase))
+            continue;
+
+        var end = index + 2;
+        while (end < lines.Count - 1 && lines[end].Trim() != "0")
+            end += 2;
+        var name = (string?)null;
+        string? propertyValue = null;
+        for (var property = index + 2; property < end; property += 2)
+        {
+            if (lines[property].Trim() == "2")
+                name = lines[property + 1].Trim();
+            if (lines[property].Trim() == propertyCode)
+                propertyValue = lines[property + 1].Trim();
+        }
+        if (string.Equals(name, recordName, StringComparison.OrdinalIgnoreCase))
+            return propertyValue;
+        index = end - 2;
+    }
+    return null;
+}
+
+static List<string> GetGroupCodeValues(IReadOnlyList<string> lines, string groupCode)
+{
+    var values = new List<string>();
+    for (var index = 0; index < lines.Count - 1; index += 2)
+        if (lines[index].Trim() == groupCode)
+            values.Add(lines[index + 1].Trim());
+    return values;
+}
+
+static int GetTableRecordCount(IReadOnlyList<string> lines, string tableName)
+{
+    var count = 0;
+    var inTables = false;
+    var inTargetTable = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("TABLES", StringComparison.OrdinalIgnoreCase))
+        {
+            inTables = true;
+            continue;
+        }
+        if (inTables && code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            break;
+        if (!inTables)
+            continue;
+        if (code == "0" && value.Equals("TABLE", StringComparison.OrdinalIgnoreCase))
+        {
+            inTargetTable = index + 3 < lines.Count
+                && lines[index + 2].Trim() == "2"
+                && lines[index + 3].Trim().Equals(tableName, StringComparison.OrdinalIgnoreCase);
+            continue;
+        }
+        if (!inTargetTable)
+            continue;
+        if (code == "0" && value.Equals("ENDTAB", StringComparison.OrdinalIgnoreCase))
+            break;
+        if (code == "0")
+            count++;
+    }
+    return count;
+}
+
+static bool AreTableRecordsComplete(IReadOnlyList<string> lines)
+{
+    foreach (var tableName in new[] { "LAYER", "STYLE" })
+    {
+        var names = GetTableRecordNames(lines, tableName);
+        if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count
+            || GetTableRecordCount(lines, tableName) != names.Count)
+            return false;
+
+        var inTables = false;
+        var inTargetTable = false;
+        string? tableHandle = null;
+        for (var index = 0; index < lines.Count - 1; index += 2)
+        {
+            var code = lines[index].Trim();
+            var value = lines[index + 1].Trim();
+            if (code == "2" && value.Equals("TABLES", StringComparison.OrdinalIgnoreCase))
+            {
+                inTables = true;
+                continue;
+            }
+            if (inTables && code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+                break;
+            if (!inTables)
+                continue;
+            if (code == "0" && value.Equals("TABLE", StringComparison.OrdinalIgnoreCase))
+            {
+                inTargetTable = index + 3 < lines.Count
+                    && lines[index + 2].Trim() == "2"
+                    && lines[index + 3].Trim().Equals(tableName, StringComparison.OrdinalIgnoreCase);
+                if (inTargetTable)
+                {
+                    var end = index + 4;
+                    while (end < lines.Count - 1 && lines[end].Trim() != "0")
+                        end += 2;
+                    tableHandle = null;
+                    var hasSymbolTableSubclass = false;
+                    for (var header = index + 4; header < end - 1; header += 2)
+                    {
+                        if (lines[header].Trim() == "5")
+                            tableHandle = lines[header + 1].Trim();
+                        else if (lines[header].Trim() == "100"
+                            && lines[header + 1].Trim().Equals("AcDbSymbolTable", StringComparison.OrdinalIgnoreCase))
+                            hasSymbolTableSubclass = true;
+                    }
+                    if (tableHandle is null || !hasSymbolTableSubclass)
+                        return false;
+                }
+                continue;
+            }
+            if (!inTargetTable)
+                continue;
+            if (code == "0" && value.Equals("ENDTAB", StringComparison.OrdinalIgnoreCase))
+            {
+                inTargetTable = false;
+                continue;
+            }
+            if (code != "0" || !value.Equals(tableName, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var recordEnd = index + 2;
+            while (recordEnd < lines.Count - 1 && lines[recordEnd].Trim() != "0")
+                recordEnd += 2;
+            string? recordHandle = null;
+            string? ownerHandle = null;
+            var subclasses = new List<string>();
+            for (var property = index + 2; property < recordEnd - 1; property += 2)
+            {
+                var propertyCode = lines[property].Trim();
+                if (propertyCode == "5")
+                    recordHandle = lines[property + 1].Trim();
+                else if (propertyCode == "330")
+                    ownerHandle = lines[property + 1].Trim();
+                else if (propertyCode == "100")
+                    subclasses.Add(lines[property + 1].Trim());
+            }
+            var expectedSubclass = tableName == "LAYER" ? "AcDbLayerTableRecord" : "AcDbTextStyleTableRecord";
+            if (recordHandle is null || ownerHandle != tableHandle
+                || !subclasses.Contains("AcDbSymbolTableRecord", StringComparer.OrdinalIgnoreCase)
+                || !subclasses.Contains(expectedSubclass, StringComparer.OrdinalIgnoreCase))
+                return false;
+        }
+    }
+    return true;
+}
+
+static List<string> GetEntityPropertyValues(IReadOnlyList<string> lines, string entityName, string propertyCode)
+{
+    var inEntities = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase))
+        {
+            inEntities = true;
+            continue;
+        }
+        if (!inEntities || code != "0" || !value.Equals(entityName, StringComparison.OrdinalIgnoreCase))
+            continue;
+
+        var values = new List<string>();
+        for (var property = index + 2; property < lines.Count - 1 && lines[property].Trim() != "0"; property += 2)
+            if (lines[property].Trim() == propertyCode)
+                values.Add(lines[property + 1].Trim());
+        return values;
+    }
+    return new List<string>();
+}
+
+static List<string> GetEntityHandles(IReadOnlyList<string> lines)
+{
+    var handles = new List<string>();
+    var inEntities = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase))
+        {
+            inEntities = true;
+            continue;
+        }
+        if (inEntities && code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            break;
+        if (inEntities && code == "5")
+            handles.Add(value);
+    }
+    return handles;
+}
+
+static List<string> GetEntityOwnerHandles(IReadOnlyList<string> lines)
+{
+    var handles = new List<string>();
+    var inEntities = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase))
+        {
+            inEntities = true;
+            continue;
+        }
+        if (inEntities && code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            break;
+        if (inEntities && code == "330")
+            handles.Add(value);
+    }
+    return handles;
+}
+
+static List<string> GetDxfHandleValues(IReadOnlyList<string> lines)
+{
+    var handles = new List<string>();
+    var section = string.Empty;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "0" && value.Equals("SECTION", StringComparison.OrdinalIgnoreCase)
+            && index + 3 < lines.Count && lines[index + 2].Trim() == "2")
+            section = lines[index + 3].Trim();
+        else if (code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            section = string.Empty;
+        else if (code is "5" or "105"
+            && !(section.Equals("HEADER", StringComparison.OrdinalIgnoreCase)
+                && index >= 2 && lines[index - 2].Trim() == "9"
+                && lines[index - 1].Trim().Equals("$HANDSEED", StringComparison.OrdinalIgnoreCase)))
+            handles.Add(value);
+    }
+    return handles;
+}
+
+static string GetHeaderVariableValue(IReadOnlyList<string> lines, string variableName)
+{
+    var inHeader = false;
+    for (var index = 0; index < lines.Count - 1; index += 2)
+    {
+        var code = lines[index].Trim();
+        var value = lines[index + 1].Trim();
+        if (code == "2" && value.Equals("HEADER", StringComparison.OrdinalIgnoreCase))
+        {
+            inHeader = true;
+            continue;
+        }
+        if (inHeader && code == "0" && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
+            break;
+        if (inHeader && code == "9" && value.Equals(variableName, StringComparison.OrdinalIgnoreCase)
+            && index + 3 < lines.Count && lines[index + 2].Trim() == "5")
+            return lines[index + 3].Trim();
+    }
+    throw new InvalidDataException($"Missing HEADER variable {variableName}.");
+}
+
+static ulong ParseHexHandle(string handle) =>
+    ulong.Parse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
 static byte[] CreateTestImage()
 {
@@ -710,6 +1288,32 @@ static List<string> CreateDxfWithTables() =>
     "0", "ENDSEC",
     "0", "SECTION", "2", "ENTITIES",
     "0", "LINE", "8", "0", "10", "0", "20", "0", "11", "100", "21", "50",
+    "0", "ENDSEC", "0", "EOF"
+];
+
+static List<string> CreateHandledDxf(string entityHandle, string layerHandle, string handseed) =>
+[
+    "0", "SECTION", "2", "HEADER",
+    "9", "$ACADVER", "1", "AC1024",
+    "9", "$HANDSEED", "5", handseed,
+    "0", "ENDSEC",
+    "0", "SECTION", "2", "TABLES",
+    "0", "TABLE", "2", "LAYER", "5", "2", "330", "1", "70", "1",
+    "0", "LAYER", "5", layerHandle, "330", "2", "2", "0", "70", "0", "62", "7", "6", "CONTINUOUS",
+    "0", "ENDTAB",
+    "0", "TABLE", "2", "STYLE", "5", "3", "330", "1", "70", "1",
+    "0", "STYLE", "5", "55", "330", "3", "100", "AcDbSymbolTableRecord",
+    "100", "AcDbTextStyleTableRecord", "2", "Standard", "70", "0", "40", "0",
+    "41", "1", "50", "0", "71", "0", "42", "2.5", "3", "txt", "4", "",
+    "0", "ENDTAB", "0", "ENDSEC",
+    "0", "SECTION", "2", "ENTITIES",
+    "0", "LINE", "5", entityHandle, "330", "70",
+    "100", "AcDbEntity", "8", "0",
+    "100", "AcDbLine", "10", "0", "20", "0", "30", "0",
+    "11", "100", "21", "50", "31", "0",
+    "0", "ENDSEC",
+    "0", "SECTION", "2", "OBJECTS",
+    "0", "MLEADERSTYLE", "5", "60", "330", "0", "100", "AcDbMLeaderStyle", "340", "55",
     "0", "ENDSEC", "0", "EOF"
 ];
 

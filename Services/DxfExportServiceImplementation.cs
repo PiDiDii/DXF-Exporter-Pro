@@ -22,7 +22,8 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         _application = application ?? throw new ArgumentNullException(nameof(application));
     }
 
-    public OperationResult Export(Document document, ExportSettings settings) => Export(document, settings, NullOperationMonitor.Instance);
+    public OperationResult Export(Document document, ExportSettings settings) =>
+        Export(document, settings, NullOperationMonitor.Instance, null);
 
     public IReadOnlyList<ExportItem> CollectItems(Document document) =>
         CollectItems(document, NullOperationMonitor.Instance);
@@ -53,6 +54,13 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
     }
 
     public OperationResult Export(Document document, ExportSettings settings, IOperationMonitor? monitor)
+        => Export(document, settings, monitor, null);
+
+    public OperationResult Export(
+        Document document,
+        ExportSettings settings,
+        IOperationMonitor? monitor,
+        IReadOnlyCollection<string>? selectedDocumentPaths)
     {
         ArgumentNullException.ThrowIfNull(document); ArgumentNullException.ThrowIfNull(settings);
         monitor ??= NullOperationMonitor.Instance;
@@ -66,11 +74,10 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         string reportPath = string.Empty;
         var mergedInputs = new List<string>();
         var mergedLayoutGroups = new List<string>();
-        var mergedCenterLabels = new List<string>();
         var mergedPartNumberLabels = new List<string>();
         var mergedRowLabels = new List<string>();
         var layerWarnings = new List<string>();
-        var mergedOutputPath = IOPath.Combine(settings.OutputRoot, BuildMergedOutputName(document));
+        var mergedOutputPath = string.Empty;
         var individualDxfPaths = new List<string>();
 
         try
@@ -83,6 +90,12 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
             }
 
             CollectDocumentItems(document, items, skipped, errors, monitor);
+            if (selectedDocumentPaths is not null)
+            {
+                var selectedPaths = new HashSet<string>(selectedDocumentPaths, StringComparer.OrdinalIgnoreCase);
+                foreach (var path in items.Keys.Where(path => !selectedPaths.Contains(path)).ToArray())
+                    items.Remove(path);
+            }
             if (items.Count == 0)
                 return new OperationResult(0, skipped.Count, errors.Count, string.Empty,
                     skipped.Concat(errors).Append("Không tìm thấy part Sheet Metal hợp lệ trong tài liệu.").ToArray());
@@ -92,6 +105,9 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
             {
                 var sortedItems = DxfMergeLayout.SortItems(exportWorks.Select(work => work.Item));
                 exportWorks = sortedItems.Select(item => items[item.DocumentPath]).ToArray();
+                mergedOutputPath = IOPath.Combine(
+                    settings.OutputRoot,
+                    BuildMergedOutputName(document, exportWorks.Select(work => work.Item)));
             }
             var mergeBlocked = false;
             if (settings.MergeDxfFiles)
@@ -168,14 +184,14 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                         postTimer.Start();
                         try
                         {
-                            var centerLabelMode = settings.MergeDxfFiles
-                                && settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
-                                && settings.CenterQuantityPartNumber;
                             var options = new DxfProcessOptions(BuildDxfOptions(settings), settings.BendMode, settings.BendUpLen, settings.BendUpInset,
                                 settings.BendDownLen, settings.BendDownInset,
-                                !centerLabelMode && settings.AddInfoText && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true), settings.TextAlignment,
+                                settings.AddInfoText && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true), settings.TextAlignment,
                                 settings.TextHeight, settings.TextLineGap, settings.TextYOffset,
-                                DxfLayerOptionsBuilder.GetInvisibleLayers(settings), settings.LayerColorSettings);
+                                DxfLayerOptionsBuilder.GetInvisibleLayers(settings), DxfLayerOptionsBuilder.GetLayerColors(settings),
+                                DxfLayerOptionsBuilder.GetOutputName(settings, "DXF_INFO"),
+                                DxfLayerOptionsBuilder.GetOutputName(settings, "TEXT_MARK"),
+                                settings.InsertTextMarkAtCenter);
                             bendCount += _processor.Process(temporaryDxfPath, postProcessedDxfPath, options, item).BendLinesProcessed;
                             if (settings.MergeDxfFiles)
                             {
@@ -187,8 +203,6 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                                 if (settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
                                     && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true))
                                     mergedRowLabels.Add(DxfMergeLayout.CreateRowLabel(item));
-                                if (centerLabelMode)
-                                    mergedCenterLabels.Add(DxfMergeLayout.CreateCenterLabel(item));
                             }
                         }
                         finally { postTimer.Stop(); }
@@ -220,7 +234,8 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                     var mergeWarnings = _processor.Merge(
                         mergedInputs,
                         mergedOutputPath,
-                        settings.DxfMergeSpacing,
+                        settings.DxfMergeSpacingX,
+                        settings.DxfMergeSpacingY,
                         settings.DxfMergeOrientation,
                         settings.DxfMergeSheetsPerRow,
                         settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
@@ -230,13 +245,13 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                             && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true)
                                 ? mergedRowLabels
                                 : null,
-                        settings.LayerColorSettings,
-                        settings.MergeDxfFiles
-                            && settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
-                            && settings.CenterQuantityPartNumber
-                                ? mergedCenterLabels
-                                : null,
-                        mergedPartNumberLabels);
+                        DxfLayerOptionsBuilder.GetLayerColors(settings),
+                        null,
+                        DxfLayerOptionsBuilder.IsLayerEnabled(settings, "TEXT_MARK", true)
+                            ? mergedPartNumberLabels
+                            : null,
+                        DxfLayerOptionsBuilder.GetOutputName(settings, "DXF_INFO"),
+                        DxfLayerOptionsBuilder.GetOutputName(settings, "TEXT_MARK"));
                     outputLines.AppendLine("OK (GỘP): " + mergedOutputPath);
                     foreach (var warning in mergeWarnings)
                     {
@@ -286,7 +301,8 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                 {
                     report.AppendLine("Chế độ gộp: Có");
                     report.AppendLine("File gộp: " + mergedOutputPath);
-                    report.AppendLine("Khoảng cách sheet (mm): " + settings.DxfMergeSpacing.ToString("0.###", CultureInfo.InvariantCulture));
+                    report.AppendLine("Khoảng cách X (mm): " + settings.DxfMergeSpacingX.ToString("0.###", CultureInfo.InvariantCulture));
+                    report.AppendLine("Khoảng cách Y (mm): " + settings.DxfMergeSpacingY.ToString("0.###", CultureInfo.InvariantCulture));
                     report.AppendLine("Hướng sắp xếp: " + settings.DxfMergeOrientation);
                     report.AppendLine("Số sheet tối đa mỗi hàng ngang: " + settings.DxfMergeSheetsPerRow);
                 }
@@ -498,10 +514,10 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
     }
 
     private static string BuildDxfOptions(ExportSettings settings) => DxfLayerOptionsBuilder.Build(settings);
-    private static string BuildMergedOutputName(Document document)
+    private static string BuildMergedOutputName(Document document, IEnumerable<ExportItem> items)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return DxfMergeLayout.CreateMergedOutputName(document.FullFileName);
+        return DxfMergeLayout.CreateMergedOutputName(document.FullFileName, items);
     }
     private static bool CopyIndividualDxf(string postProcessedDxfPath, string individualDxfPath, ExportSettings settings)
     {
