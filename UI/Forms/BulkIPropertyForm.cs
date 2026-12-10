@@ -76,8 +76,8 @@ public sealed class BulkIPropertyForm : Form
         UiStyles.Initialize(this);
         Text = "Sửa hàng loạt iProperty / Mã chi tiết (Tìm và thay thế)";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1280, 740);
-        Size = new Size(1360, 860);
+        MinimumSize = new Size(1180, 700);
+        ClientSize = new Size(1320, 800);
         BuildGrid();
         BuildUi();
         Reload();
@@ -85,20 +85,26 @@ public sealed class BulkIPropertyForm : Form
 
     private void BuildGrid()
     {
-        _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Checked", HeaderText = "Chọn", Width = 52 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "File", HeaderText = "Tên file", Width = 235, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Kind", HeaderText = "Loại", Width = 140, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Level", HeaderText = "Bậc", Width = 58, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Quantity", HeaderText = "Số lượng", Width = 82, ReadOnly = true });
-        _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Skip", HeaderText = "Bỏ qua", Width = 72 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Trạng thái đổi tên", Width = 165, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Checked", HeaderText = "Chọn", Width = 48 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "File", HeaderText = "Tên file", Width = 190, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Kind", HeaderText = "Loại", Width = 125, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Level", HeaderText = "Bậc", Width = 52, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Quantity", HeaderText = "Số lượng", Width = 70, ReadOnly = true });
+        _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Skip", HeaderText = "Bỏ qua", Width = 62 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Trạng thái đổi tên", Width = 140, ReadOnly = true });
         foreach (var property in _properties)
         {
             _grid.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = property.Key,
                 HeaderText = property.Header,
-                Width = 175,
+                Width = property.Key switch
+                {
+                    "PartNumber" => 150,
+                    "Description" => 170,
+                    "Material" => 110,
+                    _ => 145
+                },
                 ReadOnly = property.ReadOnly,
                 Visible = property.Key is "PartNumber" or "Description" or "Material"
             });
@@ -191,10 +197,10 @@ public sealed class BulkIPropertyForm : Form
         previewPartNumbers.Click += (_, _) => PreviewHierarchicalPartNumbers();
         UiStyles.ConfigureFixedControl(_prefix, 28);
         _prefix.Width = 150;
-        _prefix.Margin = new Padding(0, 18, 12, 18);
+        _prefix.Margin = new Padding(0, 2, 12, 2);
         UiStyles.ConfigureFixedControl(_digits, 28);
         _digits.Width = 68;
-        _digits.Margin = new Padding(0, 18, 0, 18);
+        _digits.Margin = new Padding(0, 2, 0, 2);
         UiStyles.ConfigureCheckOption(_overwritePartNumber, 18);
 
         renameGrid.Controls.Add(UiStyles.CreateFieldLabel("Tiền tố:"), 0, 0);
