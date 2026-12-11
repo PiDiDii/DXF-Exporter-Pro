@@ -17,6 +17,7 @@ public sealed class RibbonCommandSet
     private readonly List<ButtonDefinition> _definitions = new();
     private UserInterfaceEventsSink_Event? _userInterfaceEvents;
     private UserInterfaceEventsSink_OnResetRibbonInterfaceEventHandler? _resetRibbonHandler;
+    private HoleConcentricityCommand? _holeInspection;
     private static int _isExecuting;
     private static readonly Dictionary<IconKind, IconPair> IconCache = new();
 
@@ -33,6 +34,7 @@ public sealed class RibbonCommandSet
         var exportStep = new ExportStepCommand(_application);
         var changeKFactor = new RunILogicRuleCommand(_application, "Doi_K_Factor_Assembly.vb");
         var checkHoleConcentricity = new HoleConcentricityCommand(_application);
+        _holeInspection = checkHoleConcentricity;
         var editProperties = new BulkIPropertyCommand(_application);
 
         var convertButton = Define("Convert STEP", "ConvertStep",
@@ -50,9 +52,9 @@ public sealed class RibbonCommandSet
             "Chọn và xuất từng chi tiết Assembly hoặc Part sang STEP AP214.", "Xuất STEP", IconKind.Step, exportStep.Execute);
         var kFactorButton = Define("Đổi hệ số K", "ChangeKFactor",
             "Đổi hệ số K cho các chi tiết Sheet Metal được chọn trong Assembly.", "Đổi hệ số K", IconKind.KFactor, changeKFactor.Execute);
-        var holeCheckButton = Define("Kiểm tra đồng tâm lỗ", "CheckHoleConcentricity",
-            "Kiểm tra va chạm, độ đồng tâm lỗ và quét các nhóm lỗ trong Assembly.",
-            "Kiểm tra đồng tâm lỗ", IconKind.HoleCheck, checkHoleConcentricity.Execute);
+        var holeCheckButton = Define("Kiểm tra lỗ và bu lông", "CheckHoleConcentricity",
+            "Ghép lỗ trên 2 hoặc 3 tấm, đo độ lệch và đếm vị trí bu lông.",
+            "Kiểm tra lỗ và bu lông", IconKind.HoleCheck, checkHoleConcentricity.Execute);
         var editPropertiesButton = Define("Sửa Iproperty", "BulkEditProperties",
             "Tìm/thay thế iProperty trực tiếp trong DLL cho các chi tiết trong Assembly.",
             "Sửa Iproperty", IconKind.PropertyEditor, editProperties.Execute);
@@ -62,6 +64,9 @@ public sealed class RibbonCommandSet
             () => MessageBox.Show(new InventorWindowOwner(_application.MainFrameHWND),
                 $"Inventor DXF Exporter Pro\nPhiên bản: {productVersion}", "Thông tin phiên bản",
                 MessageBoxButtons.OK, MessageBoxIcon.Information));
+        var clearHoleColorsButton = Define("Xóa màu kiểm tra", "ClearHoleInspectionColors",
+            "Xóa màu lỗ do add-in tạo, kể cả khi đã đóng báo cáo.",
+            "Xóa màu kiểm tra lỗ", IconKind.HoleClear, checkHoleConcentricity.ClearColors);
 
         _userInterfaceEvents = (UserInterfaceEventsSink_Event)_application.UserInterfaceManager.UserInterfaceEvents;
         _resetRibbonHandler = OnResetRibbonInterface;
@@ -71,7 +76,7 @@ public sealed class RibbonCommandSet
         {
             Trace.TraceInformation("Khởi tạo các Ribbon tab DXF Exporter còn thiếu.");
             EnsureRibbonTabs(convertButton, exportButton, bomButton, stepButton, kFactorButton,
-                holeCheckButton, editPropertiesButton, versionButton);
+                holeCheckButton, editPropertiesButton, versionButton, clearHoleColorsButton);
         }
     }
 
@@ -108,13 +113,16 @@ public sealed class RibbonCommandSet
     private void EnsureRibbonTabs(ButtonDefinition convertButton, ButtonDefinition exportButton,
         ButtonDefinition bomButton, ButtonDefinition stepButton,
         ButtonDefinition kFactorButton, ButtonDefinition holeCheckButton,
-        ButtonDefinition editPropertiesButton, ButtonDefinition versionButton)
+        ButtonDefinition editPropertiesButton, ButtonDefinition versionButton, ButtonDefinition clearHoleColorsButton)
     {
         AddTab("Assembly", "DXF Exporter", GetRibbonTabInternalName("Assembly"),
             new PanelLayout("Tiền xử lý", $"InventorDxfExporter.Assembly.{CurrentRibbonVersion}.PreProcessingPanel", new[]
             {
-                new ButtonLayout(convertButton), new ButtonLayout(editPropertiesButton),
-                new ButtonLayout(holeCheckButton), new ButtonLayout(kFactorButton)
+                new ButtonLayout(convertButton), new ButtonLayout(editPropertiesButton), new ButtonLayout(kFactorButton)
+            }),
+            new PanelLayout("Kiểm tra lỗ", $"InventorDxfExporter.Assembly.{CurrentRibbonVersion}.HoleInspectionPanel", new[]
+            {
+                new ButtonLayout(holeCheckButton), new ButtonLayout(clearHoleColorsButton)
             }),
             new PanelLayout("Xử lý", $"InventorDxfExporter.Assembly.{CurrentRibbonVersion}.ProcessingPanel", new[]
             {
@@ -143,10 +151,10 @@ public sealed class RibbonCommandSet
     {
         try
         {
-            if (_definitions.Count < 8)
+            if (_definitions.Count < 9)
                 return;
             EnsureRibbonTabs(_definitions[0], _definitions[1], _definitions[2],
-                _definitions[3], _definitions[4], _definitions[5], _definitions[6], _definitions[7]);
+                _definitions[3], _definitions[4], _definitions[5], _definitions[6], _definitions[7], _definitions[8]);
         }
         catch (Exception ex)
         {
@@ -325,6 +333,11 @@ public sealed class RibbonCommandSet
                 graphics.DrawLine(dark, 6, 32, 22, 32);
                 graphics.DrawLine(dark, 42, 32, 58, 32);
                 break;
+            case IconKind.HoleClear:
+                graphics.DrawEllipse(blue, 10, 10, 44, 44);
+                graphics.DrawLine(dark, 22, 22, 42, 42);
+                graphics.DrawLine(dark, 42, 22, 22, 42);
+                break;
             case IconKind.PropertyEditor:
                 DrawDocumentFrame(graphics, blue, paleFill, 10, 7, 44, 50);
                 graphics.DrawLine(dark, 18, 23, 45, 23);
@@ -363,6 +376,8 @@ public sealed class RibbonCommandSet
 
     public void Deactivate()
     {
+        _holeInspection?.Dispose();
+        _holeInspection = null;
         if (_userInterfaceEvents is not null && _resetRibbonHandler is not null)
         {
             try { _userInterfaceEvents.OnResetRibbonInterface -= _resetRibbonHandler; }
@@ -379,7 +394,7 @@ public sealed class RibbonCommandSet
         _definitions.Clear();
     }
 
-    private enum IconKind { Convert, Dxf, Bom, Step, KFactor, HoleCheck, PropertyEditor, Info }
+    private enum IconKind { Convert, Dxf, Bom, Step, KFactor, HoleCheck, HoleClear, PropertyEditor, Info }
     private sealed record PanelLayout(string Caption, string InternalName, ButtonLayout[] Buttons);
     private sealed record ButtonLayout(ButtonDefinition Definition);
     private sealed record IconPair(System.Drawing.Bitmap StandardBitmap, System.Drawing.Bitmap LargeBitmap, object StandardPicture, object LargePicture);

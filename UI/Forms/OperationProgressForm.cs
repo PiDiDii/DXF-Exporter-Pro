@@ -88,7 +88,12 @@ public sealed class OperationProgressForm : Form, IOperationMonitor
 
     public void Report(OperationProgress progress)
     {
-        if (IsDisposed || !IsHandleCreated)
+        if (Environment.CurrentManagedThreadId != _uiThreadId)
+            throw new InvalidOperationException("Tiến trình Inventor phải được cập nhật trên luồng UI đã tạo form.");
+        if (IsDisposed)
+            return;
+        _cancellation.Token.ThrowIfCancellationRequested();
+        if (!IsHandleCreated)
             return;
         _bar.Value = progress.Percent;
         _stage.Text = $"{progress.Stage} — {progress.Completed}/{progress.Total}";
@@ -102,8 +107,6 @@ public sealed class OperationProgressForm : Form, IOperationMonitor
 
     private void PumpProgressMessages()
     {
-        if (Environment.CurrentManagedThreadId != _uiThreadId)
-            throw new InvalidOperationException("Tiến trình Inventor phải được cập nhật trên luồng UI đã tạo form.");
         if (_pumpingMessages)
             throw new InvalidOperationException("Không cho phép gọi lồng cập nhật tiến trình.");
 

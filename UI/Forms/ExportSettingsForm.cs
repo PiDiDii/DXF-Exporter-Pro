@@ -25,8 +25,8 @@ public sealed class ExportSettingsForm : Form
         FormBorderStyle = FormBorderStyle.Sizable;
         MinimizeBox = false;
         MaximizeBox = true;
-        MinimumSize = new System.Drawing.Size(800, 700);
-        ClientSize = new System.Drawing.Size(850, 780);
+        MinimumSize = new System.Drawing.Size(690, 440);
+        ClientSize = new System.Drawing.Size(850, 660);
         _layers.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Enabled", HeaderText = "Xuất", FillWeight = 35 });
         _layers.Columns.Add("Name", "Tên layer");
         _layers.Columns.Add("Description", "Mô tả");

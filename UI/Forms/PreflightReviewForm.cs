@@ -10,8 +10,8 @@ public sealed class PreflightReviewForm : Form
         UiStyles.Initialize(this);
         Text = "Kiểm tra trước khi xuất";
         StartPosition = FormStartPosition.CenterParent;
-        MinimumSize = new System.Drawing.Size(960, 620);
-        ClientSize = new System.Drawing.Size(1100, 800);
+        MinimumSize = new System.Drawing.Size(720, 450);
+        ClientSize = new System.Drawing.Size(990, 660);
         FormBorderStyle = FormBorderStyle.Sizable;
 
         var grid = new DataGridView
@@ -60,40 +60,41 @@ public sealed class PreflightReviewForm : Form
             ? System.Drawing.Color.FromArgb(181, 104, 0)
             : UiStyles.MutedText));
 
-        var review = new SplitContainer
+        var review = new TableLayoutPanel
         {
-            Size = new System.Drawing.Size(1060, 540),
             Dock = DockStyle.Fill,
-            Orientation = Orientation.Horizontal,
-            SplitterDistance = 500,
-            Panel1MinSize = 260,
-            Panel2MinSize = 120,
+            ColumnCount = 1,
+            RowCount = 2,
             BackColor = UiStyles.Canvas,
             Padding = new Padding(18, 0, 18, 8)
         };
+        review.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        review.RowStyles.Add(new RowStyle(SizeType.Percent, 64));
+        review.RowStyles.Add(new RowStyle(SizeType.Percent, 36));
         var gridHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1), BackColor = UiStyles.Surface };
         gridHost.Controls.Add(grid);
-        review.Panel1.Controls.Add(gridHost);
+        review.Controls.Add(gridHost, 0, 0);
 
         var warningSection = UiStyles.CreateSection("Cảnh báo và các mục chưa kiểm tra");
         warningSection.Margin = Padding.Empty;
-        var messages = new ListBox
+        var messages = new TextBox
         {
             Dock = DockStyle.Fill,
             BorderStyle = BorderStyle.None,
-            IntegralHeight = false,
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+            AccessibleName = "Cảnh báo và các mục chưa kiểm tra",
             BackColor = UiStyles.Surface,
             ForeColor = UiStyles.Text,
             Font = UiStyles.RegularFont
         };
-        foreach (var warning in result.Warnings)
-            messages.Items.Add("CẢNH BÁO  ·  " + warning);
-        foreach (var uncheckedCheck in result.UncheckedChecks)
-            messages.Items.Add("CHƯA KIỂM TRA  ·  " + uncheckedCheck);
-        if (messages.Items.Count == 0)
-            messages.Items.Add("Không có cảnh báo.");
+        var warnings = result.Warnings.Select(warning => "CẢNH BÁO  ·  " + warning)
+            .Concat(result.UncheckedChecks.Select(check => "CHƯA KIỂM TRA  ·  " + check))
+            .ToArray();
+        messages.Lines = warnings.Length > 0 ? warnings : ["Không có cảnh báo."];
         warningSection.Controls.Add(messages);
-        review.Panel2.Controls.Add(warningSection);
+        review.Controls.Add(warningSection, 0, 1);
 
         var root = new TableLayoutPanel
         {
@@ -103,6 +104,7 @@ public sealed class PreflightReviewForm : Form
             Padding = Padding.Empty,
             Margin = Padding.Empty
         };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -111,7 +113,7 @@ public sealed class PreflightReviewForm : Form
         root.Controls.Add(summary, 0, 1);
         root.Controls.Add(review, 0, 2);
 
-        var proceed = UiStyles.CreateButton("Tiếp tục xem trước", primary: true);
+        var proceed = UiStyles.CreateButton("Tiếp tục xuất DXF", primary: true);
         proceed.DialogResult = DialogResult.OK;
         var cancel = UiStyles.CreateButton("Hủy");
         cancel.DialogResult = DialogResult.Cancel;

@@ -26,11 +26,26 @@ public sealed class ExportDxfCommand
             MessageBox.Show(owner, "Xuất DXF chỉ hỗ trợ Part hoặc Assembly.", "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        var items = _services.DxfExport.CollectItems(document, out var skippedItems,
-            out var collectionErrors);
+        IReadOnlyList<ExportItem> items;
+        IReadOnlyList<string> skippedItems;
+        IReadOnlyList<string> collectionErrors;
+        using (var scan = new OperationProgressForm("Thu thập chi tiết DXF", owner))
+        {
+            scan.Show(owner);
+            try
+            {
+                items = _services.DxfExport.CollectItems(document, out skippedItems, out collectionErrors, scan);
+                scan.MarkCompleted();
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
         if (items.Count == 0)
         {
-            MessageBox.Show(owner, "Không tìm thấy part Sheet Metal hợp lệ.", "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            UiStyles.ShowOperationResult(owner, "Xuất DXF", "Không tìm thấy Part Sheet Metal hợp lệ.",
+                string.Join(IOEnvironment.NewLine, collectionErrors.Concat(skippedItems)));
             return;
         }
         var settings = _settingsStore.Load();
@@ -91,14 +106,14 @@ public sealed class ExportDxfCommand
             }
             catch (Exception ex)
             {
+                progress.Close();
                 MessageBox.Show(owner, "Xuất DXF bị lỗi: " + ex.Message, "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             progress.Close();
         }
-        var summary = string.Join(IOEnvironment.NewLine, result.Messages);
-        if (string.IsNullOrWhiteSpace(summary)) summary = $"Đã xuất: {result.Success}; bỏ qua: {result.Skipped}; lỗi: {result.Errors}.";
-        MessageBox.Show(owner, summary, "Kết quả Xuất DXF", MessageBoxButtons.OK,
-            result.Errors > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        UiStyles.ShowOperationResult(owner, "Kết quả xuất DXF",
+            $"Đã xuất: {result.Success}   ·   Bỏ qua: {result.Skipped}   ·   Lỗi: {result.Errors}",
+            string.Join(IOEnvironment.NewLine, result.Messages), settings.OutputRoot);
     }
 }

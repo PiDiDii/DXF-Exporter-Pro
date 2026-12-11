@@ -27,11 +27,12 @@ public sealed class BomForm : Form
         UiStyles.Initialize(this);
         Text = "Xuất Bảng kê";
         StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.Sizable;
         MinimizeBox = false;
         MaximizeBox = false;
         LoadValues();
         ClientSize = new System.Drawing.Size(760, 650);
+        MinimumSize = new System.Drawing.Size(730, 520);
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,

@@ -38,8 +38,8 @@ public sealed class DxfExportForm : Form
         FormBorderStyle = FormBorderStyle.Sizable;
         MinimizeBox = false;
         MaximizeBox = false;
-        ClientSize = new System.Drawing.Size(740, 800);
-        MinimumSize = new System.Drawing.Size(740, 760);
+        ClientSize = new System.Drawing.Size(760, 720);
+        MinimumSize = new System.Drawing.Size(700, 460);
 
         _output.Text = settings.OutputRoot;
         _output.PlaceholderText = "Chọn thư mục lưu DXF";
@@ -115,14 +115,15 @@ public sealed class DxfExportForm : Form
 
         var content = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Padding = new Padding(18, 18, 18, 4),
             ColumnCount = 1,
             RowCount = 3
         };
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
         content.RowStyles.Add(new RowStyle(SizeType.Absolute, 230));
-        content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 248));
 
         var outputSection = UiStyles.CreateSection("Nơi lưu và file trùng");
         var outputGrid = UiStyles.CreateFieldGrid(3);
@@ -214,10 +215,10 @@ public sealed class DxfExportForm : Form
         content.Controls.Add(outputSection, 0, 0);
         content.Controls.Add(optionsSection, 0, 1);
         content.Controls.Add(textSection, 0, 2);
-        root.Controls.Add(content, 0, 1);
+        root.Controls.Add(UiStyles.CreateScrollViewport(content), 0, 1);
 
         _settings.Click += (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty);
-        var run = UiStyles.CreateButton("Tiếp tục", primary: true);
+        var run = UiStyles.CreateButton("Chọn chi tiết", primary: true);
         run.DialogResult = DialogResult.None;
         run.Click += (_, _) =>
         {
@@ -234,8 +235,9 @@ public sealed class DxfExportForm : Form
                 {
                     return;
                 }
-                if (!int.TryParse(_mergeSheetsPerRow.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var sheetsPerRow)
-                    || sheetsPerRow < 1 || sheetsPerRow > 1000)
+                if (_mergeGrid.Checked &&
+                    (!int.TryParse(_mergeSheetsPerRow.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var sheetsPerRow)
+                    || sheetsPerRow < 1 || sheetsPerRow > 1000))
                 {
                     MessageBox.Show(this, "Số sheet tối đa mỗi hàng ngang phải là số nguyên từ 1 đến 1000.", "Giá trị không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     _mergeSheetsPerRow.Focus();
@@ -243,9 +245,9 @@ public sealed class DxfExportForm : Form
                     return;
                 }
             }
-            if (!ValidateTextNumber(_textHeight, "Cỡ chữ", 0.1M, 500M)
+            if (_addInfoText.Checked && (!ValidateTextNumber(_textHeight, "Cỡ chữ", 0.1M, 500M)
                 || !ValidateTextNumber(_textLineGap, "Khoảng cách dòng", 0.1M, 500M)
-                || !ValidateTextNumber(_textYOffset, "Lệch Y", -10000M, 10000M))
+                || !ValidateTextNumber(_textYOffset, "Lệch Y", -10000M, 10000M)))
                 return;
             DialogResult = DialogResult.OK;
             Close();
@@ -275,20 +277,24 @@ public sealed class DxfExportForm : Form
         settings.AddInfoText = _addInfoText.Checked;
         settings.InsertTextMarkAtCenter = _insertTextMarkAtCenter.Checked;
         settings.TextAlignment = _textAlignment.Text;
-        settings.TextHeight = ReadNumber(_textHeight);
-        settings.TextLineGap = ReadNumber(_textLineGap);
-        settings.TextYOffset = ReadNumber(_textYOffset);
-        if (UiNumberParser.TryParseDecimal(_mergeSpacingX.Text, CultureInfo.CurrentCulture, out var spacingX))
-            settings.DxfMergeSpacingX = (double)spacingX;
-        if (UiNumberParser.TryParseDecimal(_mergeSpacingY.Text, CultureInfo.CurrentCulture, out var spacingY))
-            settings.DxfMergeSpacingY = (double)spacingY;
+        if (_addInfoText.Checked)
+        {
+            settings.TextHeight = ReadNumber(_textHeight);
+            settings.TextLineGap = ReadNumber(_textLineGap);
+            settings.TextYOffset = ReadNumber(_textYOffset);
+        }
+        if (_mergeDxf.Checked)
+        {
+            settings.DxfMergeSpacingX = ReadNumber(_mergeSpacingX);
+            settings.DxfMergeSpacingY = ReadNumber(_mergeSpacingY);
+        }
         settings.DxfMergeOrientation = _mergeHorizontal.Checked
             ? "Hàng ngang (trái \u2192 phải)"
             : _mergeVertical.Checked
                 ? "Hàng dọc (dưới \u2192 trên)"
                 : "Kết hợp ngang + dọc";
-        if (int.TryParse(_mergeSheetsPerRow.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var sheetsPerRow))
-            settings.DxfMergeSheetsPerRow = sheetsPerRow;
+        if (_mergeDxf.Checked && _mergeGrid.Checked)
+            settings.DxfMergeSheetsPerRow = int.Parse(_mergeSheetsPerRow.Text, CultureInfo.CurrentCulture);
         settings.WriteDxfReport = _writeReport.Checked;
         settings.DxfReportFolder = _reportFolderFollowsOutput
             ? string.Empty
@@ -326,6 +332,7 @@ public sealed class DxfExportForm : Form
         layout.Controls.Add(UiStyles.CreateFieldLabel(label), 0, row);
         input.Margin = Padding.Empty;
         input.Anchor = AnchorStyles.Left;
+        input.AccessibleName = label;
         layout.Controls.Add(input, 1, row);
     }
 

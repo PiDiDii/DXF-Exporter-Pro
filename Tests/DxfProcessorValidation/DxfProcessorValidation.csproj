@@ -17,6 +17,7 @@
     <Compile Include="..\..\Core\ExportModels.cs" Link="ExportModels.cs" />
     <Compile Include="..\..\Core\DxfLayerOptionsBuilder.cs" Link="DxfLayerOptionsBuilder.cs" />
     <Compile Include="..\..\Core\DxfExportFilter.cs" Link="DxfExportFilter.cs" />
+    <Compile Include="..\..\Core\HoleMatcher.cs" Link="HoleMatcher.cs" />
     <Compile Include="..\..\Core\UiNumberParser.cs" Link="UiNumberParser.cs" />
     <Compile Include="..\..\Core\BomExportSettings.cs" Link="BomExportSettings.cs" />
     <Compile Include="..\..\Services\BomTemplateWriter.cs" Link="BomTemplateWriter.cs" />

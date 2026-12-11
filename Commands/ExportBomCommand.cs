@@ -91,10 +91,11 @@ public sealed class ExportBomCommand
                 return;
             }
         }
-        var summary = string.IsNullOrWhiteSpace(path) ? "Không xuất được BOM." : "Đã xuất BOM:\n" + path;
-        if (_services.Bom.Errors.Count > 0) summary += "\n\nLỗi:\n" + string.Join("\n", _services.Bom.Errors);
-        MessageBox.Show(owner, summary, "Kết quả Xuất BOM", MessageBoxButtons.OK,
-            _services.Bom.Errors.Count > 0 || string.IsNullOrWhiteSpace(path) ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        var summary = string.IsNullOrWhiteSpace(path) ? "Không xuất được BOM." : "Đã xuất tệp BOM.";
+        var details = _services.Bom.Errors.Count == 0
+            ? path
+            : path + "\r\n\r\nLỗi:\r\n" + string.Join("\r\n", _services.Bom.Errors);
+        UiStyles.ShowOperationResult(owner, "Kết quả xuất BOM", summary, details, System.IO.Path.GetDirectoryName(path));
     }
 
     private IReadOnlyList<ExportItem> CollectItems(Document document, IWin32Window owner)

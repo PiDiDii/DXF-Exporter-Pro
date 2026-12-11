@@ -5,6 +5,8 @@ using ClosedXML.Excel;
 using System.Globalization;
 using System.Text.Json;
 
+HoleMatcherValidation.Run();
+
 var valid = new[]
 {
     "0", "SECTION", "2", "HEADER", "0", "ENDSEC",

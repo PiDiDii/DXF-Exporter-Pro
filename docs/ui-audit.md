@@ -1,5 +1,45 @@
 # Audit giao diện WinForms — InventorDxfExporter
 
+## Rà soát phiên bản 1.0.28 · 10/12/2026
+
+Phạm vi gồm Ribbon Part/Assembly, DXF và lớp/đường chấn/màu ACI, chọn chi tiết và tiền kiểm, BOM và xem trước, Convert STEP, xuất STEP và các hộp thoại con, sửa iProperty, kiểm tra lỗ/va chạm, tiến trình và Preview độc lập. Lệnh đổi hệ số K được rà ở điểm mở từ Ribbon. Phần bên dưới mục này ghi lại audit của phiên bản trước.
+
+| Luồng | Thay đổi trong 1.0.28 |
+|---|---|
+| DXF | Hiện tiến trình khi lấy danh sách và cho phép hủy. Tùy chọn có vùng cuộn với nút chuyển bước giữ ở chân cửa sổ. Giá trị ở ô MTEXT và số chi tiết trên một hàng chỉ được kiểm tra và lưu khi áp dụng. Chọn/bỏ chọn hàng hiện giữ trạng thái các hàng ẩn và cập nhật tổng một lần cho mỗi thao tác hàng loạt. |
+| Tiền kiểm, màu và lớp DXF | Tên nút diễn đạt đúng bước tiếp theo. Cảnh báo dài xuống dòng, cuộn và sao chép được. Mẫu màu có số ACI, tên hỗ trợ truy cập và chọn được bằng bàn phím. |
+| STEP và BOM | Hộp thoại STEP trùng tệp dàn nút theo luồng và cho sao chép đường dẫn. Cài đặt STEP dùng bảng bố cục. Ảnh STEP có nút Đóng và được giải phóng khi đóng. BOM có thể thay đổi kích thước. |
+| Convert, iProperty và kiểm tra lỗ | Convert nêu rõ việc lưu thay đổi vào Part nguồn, vô hiệu hóa trường theo chế độ và giữ chân cửa sổ khi cuộn. Thanh công cụ iProperty xuống hàng ở chiều rộng hẹp. Cửa sổ kiểm tra lỗ có vùng cuộn và tên riêng cho hai nút chọn chi tiết. |
+| Phản hồi thao tác | Kết quả DXF, STEP, BOM và Convert dùng hộp thoại có tổng kết, chi tiết sao chép được và nút mở thư mục khi có đường dẫn. |
+
+## Đánh giá kỹ thuật
+
+**Điểm mạnh.** Core xử lý DXF, định dạng tên và thông số BOM có bộ kiểm thử chạy độc lập. Interop Inventor gắn rõ với dự án .NET 10, và bản build dùng cấu hình phiên bản chung cho DLL và MSI. Preview dùng dữ liệu mẫu để kiểm tra nhiều màn hình mà không cần mở tài liệu sản xuất.
+
+| Ưu tiên | Phát hiện | Bằng chứng trong mã |
+|---|---|---|
+| Cao | Hai cửa sổ modeless giữ tham chiếu Assembly lúc mở. Khi chuyển hoặc đóng tài liệu, bấm lệnh lại có thể kích hoạt cửa sổ cũ. Deactivate hiện chỉ dọn Ribbon. Cần gắn vòng đời của hai cửa sổ với tài liệu và phiên add-in. | `Commands/BulkIPropertyCommand.cs`, `Commands/HoleConcentricityCommand.cs`, `InventorDxfExporterServer.cs` |
+| Cao | Convert STEP sửa và lưu từng Part. Một lô bị hủy hoặc lỗi ở giữa có thể đã lưu các Part trước đó. Bulk iProperty cũng ghi và lưu theo từng tài liệu nếu người dùng bật tùy chọn lưu. Cần test với bản sao Assembly, bao gồm lỗi lưu và hủy giữa lô. | `Services/ConvertServiceImplementation.cs`, `UI/Forms/BulkIPropertyForm.cs` |
+| Trung bình | Tiến trình vẫn bơm message trên STA, và một số bước quét/hình học chỉ trả quyền sau một nhóm chi tiết. Cần đo trên Assembly lớn và xác minh chuyển focus, độ trễ Hủy và khả năng tái nhập trong Inventor. | `UI/Forms/OperationProgressForm.cs`, `UI/Forms/StepExportForm.cs`, `Services/DxfExportServiceImplementation.cs` |
+| Trung bình | Ba kho cấu hình ghi JSON trực tiếp vào tệp đích. Gián đoạn khi ghi có thể làm một lệnh lần sau dừng ở bước Load. Có thể áp dụng ghi tệp tạm rồi thay thế và bổ sung luồng khôi phục cấu hình. | `Settings/ExportSettingsStore.cs`, `Settings/StepExportSettingsStore.cs`, `Settings/BomExportSettingsStore.cs` |
+| Trung bình | Tài liệu kiến trúc vẫn mô tả ba lệnh và quy tắc COM chỉ ở Services, trong khi Ribbon có bảy lệnh nghiệp vụ và hai form modeless gọi COM trực tiếp. Hai form mô phỏng Preview không chia sẻ layout với form sản xuất. | `ARCHITECTURE.md`, `Commands/RibbonCommandSet.cs`, `Preview/FeaturePreviewForms.cs` |
+
+**Bằng chứng API.** Tiến trình DXF tái sử dụng cửa sổ owner và đường quét hiện có. Đã đối chiếu `Application.MainFrameHWND` với XML interop Autodesk Inventor 2027 và build với interop cài đặt `31.20.33400.0`. Tên tab theo phiên bản và nhãn hiển thị lấy từ assembly qua đường Ribbon hiện có. [Application.MainFrameHWND](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/Application_MainFrameHWND.htm) · [Ribbon UI](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/RibbonUI_Overview.htm)
+
+## Kiểm chứng 1.0.28
+
+| Kiểm tra | Kết quả |
+|---|---|
+| `dotnet build InventorDxfExporter.csproj -c Release --no-restore` | Thành công, 0 cảnh báo, 0 lỗi. Đọc metadata DLL được `1.0.28.0`. |
+| `dotnet build Preview/ExportSettingsPreview.csproj --no-restore` | Thành công, 0 cảnh báo, 0 lỗi. |
+| `dotnet run --project Tests/DxfProcessorValidation/DxfProcessorValidation.csproj --no-restore` | Qua kiểm thử DXF và BOM khi đặt TEMP/TMP vào vùng ghi được. Lần đầu dùng thư mục tạm mặc định bị từ chối quyền tại `File.Move`. |
+| Smoke test WinForms ngoài Inventor | Qua 17 trường hợp ở 96 DPI, gồm màn hình thu nhỏ, bộ lọc 0/200 dòng, giữ lựa chọn ẩn, giá trị không hợp lệ trong ô đã tắt, Hủy tiến trình và năm nút hộp thoại tệp STEP trùng. iProperty và kiểm tra lỗ dùng hai form mô phỏng độc lập. |
+| `build-installer.ps1` | Build được payload Release. Không tạo được MSI vì thiếu `WixToolset.Sdk/4.0.6` và NuGet không truy cập được. |
+| Indexer tài liệu API | Bộ test Python chưa chạy được do `python.exe` trên PATH là ứng dụng alias không khởi động được. |
+| Runtime Inventor | Chưa chạy trong Inventor. Các mục còn cần kiểm chứng gồm Ribbon khi nâng cấp/reset, owner thực, DPI 125–175%, các cửa sổ modeless, hủy trên Assembly lớn và các thao tác ghi tệp thực. |
+
+Tệp thay đổi gồm 12 tệp form trong `UI/Forms`, ba lệnh `ExportDxfCommand.cs`, `ExportBomCommand.cs` và `ConvertStepCommand.cs`, dịch vụ `DxfExportServiceImplementation.cs`, `PreviewDashboardForm.cs`, tệp dự án chính và báo cáo này.
+
 ## Tóm tắt điều hành
 
 - Audit ban đầu ghi nhận **0 phát hiện Cao, 5 Trung bình, 4 Thấp**; các điểm có thể sửa từ mã đã được xử lý.

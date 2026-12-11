@@ -12,7 +12,10 @@ public sealed class DxfExportFilterForm : Form
     private readonly ComboBox _thicknesses = CreateFilterDropDown();
     private readonly DataGridView _parts = CreatePartsGrid();
     private readonly Label _matchCount = new() { AutoSize = true, Anchor = AnchorStyles.Left };
+    private readonly Button _apply = UiStyles.CreateButton("Tiếp tục với chi tiết đã chọn", primary: true);
+    private IReadOnlyList<ExportItem> _visibleItems = [];
     private bool _updatingFilters;
+    private bool _updatingSelection;
 
     public DxfExportFilterForm(IReadOnlyList<ExportItem> items)
     {
@@ -28,7 +31,10 @@ public sealed class DxfExportFilterForm : Form
         MinimizeBox = false;
         MaximizeBox = false;
         ClientSize = new Size(1180, 650);
-        MinimumSize = new Size(980, 540);
+        MinimumSize = new Size(720, 430);
+        _materials.AccessibleName = "Lọc theo vật liệu";
+        _thicknesses.AccessibleName = "Lọc theo độ dày";
+        _parts.AccessibleName = "Chi tiết xuất DXF";
 
         UpdateFilterOptions(null, null);
         _materials.SelectedIndexChanged += (_, _) => OnFilterChanged(materialChanged: true);
@@ -40,7 +46,7 @@ public sealed class DxfExportFilterForm : Form
         };
         _parts.CellValueChanged += (_, args) =>
         {
-            if (args.RowIndex < 0 || args.ColumnIndex != 0
+            if (_updatingSelection || args.RowIndex < 0 || args.ColumnIndex != 0
                 || _parts.Rows[args.RowIndex].Tag is not ExportItem item)
                 return;
             if (Convert.ToBoolean(_parts.Rows[args.RowIndex].Cells[0].Value ?? false))
@@ -73,24 +79,12 @@ public sealed class DxfExportFilterForm : Form
         content.Controls.Add(CreatePartsPanel(), 0, 0);
         root.Controls.Add(content, 0, 1);
 
-        var apply = UiStyles.CreateButton("Xuất các chi tiết đã chọn", primary: true);
-        apply.DialogResult = DialogResult.None;
-        apply.Click += (_, _) =>
-        {
-            if (SelectedItems.Count == 0)
-            {
-                MessageBox.Show(this, "Không có part nào khớp bộ lọc và đang được chọn.", "Không có chi tiết",
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-            DialogResult = DialogResult.OK;
-            Close();
-        };
+        _apply.DialogResult = DialogResult.OK;
         var cancel = UiStyles.CreateButton("Hủy");
         cancel.DialogResult = DialogResult.Cancel;
-        root.Controls.Add(UiStyles.CreateFooter(apply, cancel), 0, 2);
+        root.Controls.Add(UiStyles.CreateFooter(_apply, cancel), 0, 2);
         Controls.Add(root);
-        AcceptButton = apply;
+        AcceptButton = _apply;
         CancelButton = cancel;
         RefreshPartRows();
     }
@@ -106,14 +100,14 @@ public sealed class DxfExportFilterForm : Form
             : DxfExportFilter.GetThicknessChoices(_items).Select(choice => choice.Value).ToArray();
 
     public IReadOnlyList<ExportItem> SelectedItems =>
-        FilterItems(GetSelectedValue(_materials), GetSelectedValue(_thicknesses))
+        _visibleItems
             .Where(item => _selectedPaths.Contains(item.DocumentPath))
             .ToArray();
 
     private Control CreatePartsPanel()
     {
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
-        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
 
@@ -121,13 +115,13 @@ public sealed class DxfExportFilterForm : Form
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
+            WrapContents = true,
+            AutoSize = true,
             Padding = Padding.Empty,
-            AutoScroll = true
         };
-        var selectAll = UiStyles.CreateButton("Chọn tất cả chi tiết");
+        var selectAll = UiStyles.CreateButton("Chọn các dòng đang hiện");
         selectAll.Click += (_, _) => SetVisiblePartsSelected(true);
-        var clear = UiStyles.CreateButton("Bỏ chọn chi tiết");
+        var clear = UiStyles.CreateButton("Bỏ chọn các dòng đang hiện");
         clear.Click += (_, _) => SetVisiblePartsSelected(false);
         actions.Controls.Add(selectAll);
         actions.Controls.Add(clear);
@@ -298,24 +292,32 @@ public sealed class DxfExportFilterForm : Form
 
     private void SetVisiblePartsSelected(bool selected)
     {
-        foreach (DataGridViewRow row in _parts.Rows)
+        _updatingSelection = true;
+        try
         {
-            if (row.Tag is not ExportItem item)
-                continue;
-            if (selected)
-                _selectedPaths.Add(item.DocumentPath);
-            else
-                _selectedPaths.Remove(item.DocumentPath);
-            row.Cells[0].Value = selected;
+            foreach (DataGridViewRow row in _parts.Rows)
+            {
+                if (row.Tag is not ExportItem item)
+                    continue;
+                if (selected)
+                    _selectedPaths.Add(item.DocumentPath);
+                else
+                    _selectedPaths.Remove(item.DocumentPath);
+                row.Cells[0].Value = selected;
+            }
+        }
+        finally
+        {
+            _updatingSelection = false;
         }
         UpdateMatchCount();
     }
 
     private void RefreshPartRows()
     {
-        var filteredItems = FilterItems(GetSelectedValue(_materials), GetSelectedValue(_thicknesses));
+        _visibleItems = FilterItems(GetSelectedValue(_materials), GetSelectedValue(_thicknesses));
         _parts.Rows.Clear();
-        foreach (var item in filteredItems)
+        foreach (var item in _visibleItems)
         {
             var rowIndex = _parts.Rows.Add(
                 _selectedPaths.Contains(item.DocumentPath),
@@ -331,9 +333,11 @@ public sealed class DxfExportFilterForm : Form
 
     private void UpdateMatchCount()
     {
-        var matched = FilterItems(GetSelectedValue(_materials), GetSelectedValue(_thicknesses));
-        var selectedCount = matched.Count(item => _selectedPaths.Contains(item.DocumentPath));
-        _matchCount.Text = $"Số part khớp: {matched.Count} / {_items.Count}    |    Đang chọn: {selectedCount}";
+        var selectedCount = _visibleItems.Count(item => _selectedPaths.Contains(item.DocumentPath));
+        _apply.Enabled = selectedCount > 0;
+        _matchCount.Text = _visibleItems.Count == 0
+            ? "Không có chi tiết khớp bộ lọc."
+            : $"Đang hiện {_visibleItems.Count}/{_items.Count} chi tiết   ·   Sẽ xuất {selectedCount} chi tiết đang hiện";
     }
 
     private sealed record FilterOption(string? Value, string DisplayName)

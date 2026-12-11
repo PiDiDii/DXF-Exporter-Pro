@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -23,6 +24,90 @@ public static class UiStyles
         form.Font = RegularFont;
         form.BackColor = Canvas;
         form.ForeColor = Text;
+        form.Shown += (_, _) =>
+        {
+            if (form.WindowState != FormWindowState.Normal)
+                return;
+
+            var area = Screen.FromControl(form).WorkingArea;
+            if (area.Contains(form.Bounds))
+                return;
+
+            form.MinimumSize = new Size(
+                Math.Min(form.MinimumSize.Width, area.Width),
+                Math.Min(form.MinimumSize.Height, area.Height));
+            var width = Math.Min(form.Width, area.Width);
+            var height = Math.Min(form.Height, area.Height);
+            form.SetBounds(
+                Math.Clamp(form.Left, area.Left, area.Right - width),
+                Math.Clamp(form.Top, area.Top, area.Bottom - height),
+                width, height);
+        };
+    }
+
+    public static Panel CreateScrollViewport(Control content)
+    {
+        content.Dock = DockStyle.Top;
+        var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
+        viewport.Controls.Add(content);
+        return viewport;
+    }
+
+    internal static void ShowOperationResult(IWin32Window owner, string title, string summary, string details,
+        string? outputFolder = null)
+    {
+        using var form = new Form
+        {
+            Text = title,
+            StartPosition = FormStartPosition.CenterParent,
+            ClientSize = new Size(620, 390),
+            MinimumSize = new Size(420, 260),
+            MinimizeBox = false,
+            ShowInTaskbar = false
+        };
+        Initialize(form);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        layout.Controls.Add(CreateHeader(title, summary), 0, 0);
+        layout.Controls.Add(new TextBox
+        {
+            AccessibleName = "Chi tiết kết quả",
+            Text = details,
+            ReadOnly = true,
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(16, 8, 16, 8)
+        }, 0, 1);
+        var close = CreateButton("Đóng", primary: true);
+        close.DialogResult = DialogResult.Cancel;
+        var footer = CreateFooter(close);
+        if (!string.IsNullOrWhiteSpace(outputFolder))
+        {
+            var open = CreateButton("Mở thư mục");
+            open.Margin = close.Margin;
+            open.Click += (_, _) =>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo { FileName = outputFolder, UseShellExecute = true })?.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(form, $"Không mở được thư mục: {ex.Message}", title,
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+            footer.Controls.Add(open);
+        }
+        layout.Controls.Add(footer, 0, 2);
+        form.Controls.Add(layout);
+        form.AcceptButton = close;
+        form.CancelButton = close;
+        form.ActiveControl = close;
+        form.ShowDialog(owner);
     }
 
     public static Control CreateHeader(string title, string description)
@@ -88,8 +173,10 @@ public static class UiStyles
             BackColor = Surface,
             Margin = Padding.Empty
         };
-        foreach (var control in controls)
+        for (var index = 0; index < controls.Length; index++)
         {
+            var control = controls[index];
+            control.TabIndex = controls.Length - 1 - index;
             control.Margin = new Padding(6, 2, 0, 2);
             footer.Controls.Add(control);
         }
@@ -224,6 +311,8 @@ public static class UiStyles
         string description)
     {
         var button = CreateButton(buttonText);
+        button.AccessibleName = description;
+        path.AccessibleName ??= description;
         button.Click += (_, _) =>
         {
             using var dialog = new FolderBrowserDialog

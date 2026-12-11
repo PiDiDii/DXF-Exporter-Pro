@@ -28,26 +28,25 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
     public IReadOnlyList<ExportItem> CollectItems(Document document) =>
         CollectItems(document, NullOperationMonitor.Instance);
 
-    public IReadOnlyList<ExportItem> CollectItems(Document document, IOperationMonitor? monitor)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        monitor ??= NullOperationMonitor.Instance;
-        var items = new Dictionary<string, WorkItem>(StringComparer.OrdinalIgnoreCase);
-        var skipped = new List<string>();
-        var errors = new List<string>();
-        CollectDocumentItems(document, items, skipped, errors, monitor);
-        return items.Values.Select(x => x.Item).ToArray();
-    }
+    public IReadOnlyList<ExportItem> CollectItems(Document document, IOperationMonitor? monitor) =>
+        CollectItems(document, out _, out _, monitor);
 
     public IReadOnlyList<ExportItem> CollectItems(
         Document document,
         out IReadOnlyList<string> skippedItems,
-        out IReadOnlyList<string> collectionErrors)
+        out IReadOnlyList<string> collectionErrors) =>
+        CollectItems(document, out skippedItems, out collectionErrors, null);
+
+    internal IReadOnlyList<ExportItem> CollectItems(
+        Document document,
+        out IReadOnlyList<string> skippedItems,
+        out IReadOnlyList<string> collectionErrors,
+        IOperationMonitor? monitor)
     {
         ArgumentNullException.ThrowIfNull(document);
         var items = new Dictionary<string, WorkItem>(StringComparer.OrdinalIgnoreCase);
         var skipped = new List<string>(); var errors = new List<string>();
-        CollectDocumentItems(document, items, skipped, errors, NullOperationMonitor.Instance);
+        CollectDocumentItems(document, items, skipped, errors, monitor ?? NullOperationMonitor.Instance);
         skippedItems = skipped;
         collectionErrors = errors;
         return items.Values.Select(x => x.Item).ToArray();
@@ -368,7 +367,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         {
             monitor.CancellationToken.ThrowIfCancellationRequested();
             AddPartItem(document as PartDocument, 1, items, skipped, errors);
-            monitor.Report(new OperationProgress(1, 1, document.DisplayName, "Đang thu thập chi tiết BOM"));
+            monitor.Report(new OperationProgress(1, 1, document.DisplayName, "Đang thu thập chi tiết"));
         }
         else if (document.DocumentType == DocumentTypeEnum.kAssemblyDocumentObject)
             ScanOccurrences(((AssemblyDocument)document).ComponentDefinition.Occurrences,
@@ -389,7 +388,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
             monitor.CancellationToken.ThrowIfCancellationRequested();
             var occurrence = (ComponentOccurrence)occurrences[index];
             ScanOccurrence(occurrence, items, skipped, errors, monitor);
-            monitor.Report(new OperationProgress(index, count, occurrence.Name, "Đang thu thập chi tiết BOM"));
+            monitor.Report(new OperationProgress(index, count, occurrence.Name, "Đang thu thập chi tiết"));
         }
     }
 

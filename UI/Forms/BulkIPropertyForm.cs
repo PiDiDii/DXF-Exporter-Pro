@@ -76,8 +76,6 @@ public sealed class BulkIPropertyForm : Form
         UiStyles.Initialize(this);
         Text = "Sửa hàng loạt iProperty / Mã chi tiết (Tìm và thay thế)";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1180, 700);
-        ClientSize = new Size(1320, 800);
         BuildGrid();
         BuildUi();
         Reload();
@@ -121,214 +119,42 @@ public sealed class BulkIPropertyForm : Form
 
     private void BuildUi()
     {
-        var root = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 5,
-            Padding = new Padding(10)
-        };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 140));
+        var reload = UiStyles.CreateButton("Tải lại");
+        reload.Click += (_, _) => Reload();
+        var columns = UiStyles.CreateButton("Cột hiển thị ▾");
+        columns.Click += (_, _) => ChooseVisibleColumns();
+        var selectVisible = UiStyles.CreateButton("Chọn hàng hiện");
+        selectVisible.Click += (_, _) => SetVisibleChecked(true);
+        var clearSelection = UiStyles.CreateButton("Bỏ chọn tất cả");
+        clearSelection.Click += (_, _) => SetVisibleChecked(false);
 
-        var top = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            WrapContents = false,
-            AutoScroll = true,
-            FlowDirection = FlowDirection.LeftToRight,
-            Padding = new Padding(2)
-        };
-        var reload = UiStyles.CreateButton("Tải lại").Also(b => b.Click += (_, _) => Reload());
-        var visibleColumns = UiStyles.CreateButton("Cột hiển thị ▾").Also(b => b.Click += (_, _) => ChooseVisibleColumns());
-        var selectVisible = UiStyles.CreateButton("Chọn hàng hiện").Also(b => b.Click += (_, _) => SetVisibleChecked(true));
-        var clearSelection = UiStyles.CreateButton("Bỏ chọn tất cả").Also(b => b.Click += (_, _) => SetVisibleChecked(false));
-        foreach (var button in new[] { reload, visibleColumns, selectVisible, clearSelection })
-        {
-            button.AutoSize = false;
-            button.Size = new Size(144, 34);
-        }
-        top.Controls.Add(reload);
-        top.Controls.Add(visibleColumns);
-        top.Controls.Add(UiStyles.CreateFieldLabel("Lọc:").Also(label => label.Width = 42));
-        UiStyles.ConfigureFixedControl(_filter, 28);
-        _filter.Width = 144;
-        top.Controls.Add(_filter);
-        _filter.TextChanged += (_, _) => ApplyFilters();
-        top.Controls.Add(UiStyles.CreateFieldLabel("Loại:").Also(label => label.Width = 42));
         _kindFilter.Items.AddRange(["Tất cả", "Cụm lắp ráp", "Chi tiết", "Tấm kim loại", "Thư viện"]);
-        UiStyles.ConfigureFixedControl(_kindFilter, 28);
-        _kindFilter.Width = 144;
         _kindFilter.SelectedIndex = 0;
         _kindFilter.SelectedIndexChanged += (_, _) => ApplyFilters();
-        top.Controls.Add(_kindFilter);
-        top.Controls.Add(selectVisible);
-        top.Controls.Add(clearSelection);
-        root.Controls.Add(top, 0, 0);
-
-        var rename = new GroupBox
-        {
-            Text = "Đổi mã chi tiết theo cấp lắp ráp",
-            Dock = DockStyle.Fill,
-            Padding = new Padding(8, 4, 8, 2),
-            Margin = new Padding(0, 0, 0, 2)
-        };
-        var renameGrid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 6,
-            RowCount = 1,
-            Padding = Padding.Empty,
-            Margin = Padding.Empty
-        };
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 62));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
-        renameGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 144));
-        renameGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-        var previewPartNumbers = UiStyles.CreateButton("Xem trước");
-        UiStyles.ConfigureActionButton(previewPartNumbers, 144, 28, 18);
-        previewPartNumbers.Click += (_, _) => PreviewHierarchicalPartNumbers();
-        UiStyles.ConfigureFixedControl(_prefix, 28);
-        _prefix.Width = 150;
-        _prefix.Margin = new Padding(0, 2, 12, 2);
-        UiStyles.ConfigureFixedControl(_digits, 28);
-        _digits.Width = 68;
-        _digits.Margin = new Padding(0, 2, 0, 2);
-        UiStyles.ConfigureCheckOption(_overwritePartNumber, 18);
-
-        renameGrid.Controls.Add(UiStyles.CreateFieldLabel("Tiền tố:"), 0, 0);
-        renameGrid.Controls.Add(_prefix, 1, 0);
-        renameGrid.Controls.Add(_overwritePartNumber, 2, 0);
-        renameGrid.Controls.Add(UiStyles.CreateFieldLabel("Số chữ số hậu tố:"), 3, 0);
-        renameGrid.Controls.Add(_digits, 4, 0);
-        renameGrid.Controls.Add(previewPartNumbers, 5, 0);
-        rename.Controls.Add(renameGrid);
-        root.Controls.Add(rename, 0, 1);
-
-        var findReplace = new GroupBox
-        {
-            Text = "Tìm && thay thế",
-            Dock = DockStyle.Fill,
-            Padding = new Padding(8, 4, 8, 2),
-            Margin = new Padding(0, 0, 0, 2)
-        };
-        var findGrid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 7,
-            RowCount = 2,
-            Padding = Padding.Empty,
-            Margin = Padding.Empty
-        };
-        findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
-        findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
-        findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30));
-        findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 156));
-        findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 126));
-        findGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
-        findGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-        findGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-
-        UiStyles.ConfigureFieldControl(_find, 6);
-        UiStyles.ConfigureFieldControl(_replace, 6);
-        UiStyles.ConfigureCheckOption(_caseSensitive, 6);
-        UiStyles.ConfigureCheckOption(_wholeWord, 6);
-        UiStyles.ConfigureCheckOption(_regex, 6);
-        UiStyles.ConfigureFieldControl(_targetProperty, 6);
-        UiStyles.ConfigureFieldControl(_scope, 6);
-
-        var replacePreview = UiStyles.CreateButton("Thay thế (xem trước)");
-        UiStyles.ConfigureActionButton(replacePreview, 156, 28, 6);
-        replacePreview.Click += (_, _) => ReplacePreview();
-        var tickMatches = UiStyles.CreateButton("Chọn hàng khớp nội dung");
-        UiStyles.ConfigureActionButton(tickMatches, 126, 28, 6);
-        tickMatches.Click += (_, _) => TickMatches();
-
-        findGrid.Controls.Add(UiStyles.CreateFieldLabel("Tìm:"), 0, 0);
-        findGrid.Controls.Add(_find, 1, 0);
-        findGrid.Controls.Add(UiStyles.CreateFieldLabel("Thay bằng:"), 2, 0);
-        findGrid.Controls.Add(_replace, 3, 0);
-        findGrid.Controls.Add(_caseSensitive, 4, 0);
-        findGrid.Controls.Add(_wholeWord, 5, 0);
-        findGrid.Controls.Add(_regex, 6, 0);
-        findGrid.Controls.Add(UiStyles.CreateFieldLabel("Cột:"), 0, 1);
-        findGrid.Controls.Add(_targetProperty, 1, 1);
-        findGrid.Controls.Add(UiStyles.CreateFieldLabel("Phạm vi:"), 2, 1);
-        findGrid.Controls.Add(_scope, 3, 1);
-        findGrid.Controls.Add(replacePreview, 4, 1);
-        findGrid.Controls.Add(tickMatches, 5, 1);
-        findGrid.SetColumnSpan(tickMatches, 2);
-        findReplace.Controls.Add(findGrid);
-        root.Controls.Add(findReplace, 0, 2);
-
-        root.Controls.Add(_grid, 0, 3);
-
-        var bottom = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
-            Padding = new Padding(6, 3, 6, 2),
-            Margin = Padding.Empty
-        };
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 370));
-        bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _log.Margin = new Padding(0, 0, 10, 0);
-        bottom.Controls.Add(_log, 0, 0);
-
-        var buttons = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 5,
-            Padding = Padding.Empty,
-            Margin = Padding.Empty
-        };
-        buttons.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        buttons.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
-        buttons.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
-        buttons.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
-        buttons.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var apply = UiStyles.CreateButton("ÁP DỤNG VÀO FILE", primary: true);
-        apply.Dock = DockStyle.Fill;
-        apply.Margin = new Padding(0, 0, 0, 3);
-        apply.Click += (_, _) => ApplyChanges();
-        foreach (var option in new[] { _save, _includeLibrary, _browserName })
-        {
-            option.Dock = DockStyle.Fill;
-            option.AutoSize = false;
-            option.TextAlign = ContentAlignment.MiddleLeft;
-            option.Margin = new Padding(0, 0, 0, 1);
-        }
-        _status.Dock = DockStyle.Fill;
-        _status.AutoSize = false;
-        _status.AutoEllipsis = true;
-        _status.TextAlign = ContentAlignment.MiddleLeft;
-        _status.Margin = Padding.Empty;
-        buttons.Controls.Add(apply, 0, 0);
-        buttons.Controls.Add(_save, 0, 1);
-        buttons.Controls.Add(_includeLibrary, 0, 2);
-        buttons.Controls.Add(_browserName, 0, 3);
-        buttons.Controls.Add(_status, 0, 4);
-        bottom.Controls.Add(buttons, 1, 0);
-        root.Controls.Add(bottom, 0, 4);
+        _filter.TextChanged += (_, _) => ApplyFilters();
 
         foreach (var property in _properties)
             _targetProperty.Items.Add(property.Header);
         _targetProperty.SelectedIndex = 0;
         _scope.Items.AddRange(["Các hàng đã tick", "Các hàng đang hiển thị (đã lọc)", "Tất cả các hàng"]);
         _scope.SelectedIndex = 1;
-        Controls.Add(root);
-        CancelButton = null;
+
+        var previewPartNumbers = UiStyles.CreateButton("Xem trước");
+        previewPartNumbers.Click += (_, _) => PreviewHierarchicalPartNumbers();
+        var replacePreview = UiStyles.CreateButton("Thay thế (xem trước)");
+        replacePreview.Click += (_, _) => ReplacePreview();
+        var tickMatches = UiStyles.CreateButton("Chọn hàng khớp nội dung");
+        tickMatches.Click += (_, _) => TickMatches();
+
+        var apply = UiStyles.CreateButton("Áp dụng thay đổi", primary: true);
+        apply.Click += (_, _) => ApplyChanges();
+
+        BulkIPropertyLayout.Build(this,
+            BulkIPropertyLayout.Toolbar(reload, columns, _filter, _kindFilter, selectVisible, clearSelection),
+            BulkIPropertyLayout.Rename(_prefix, _digits, _overwritePartNumber, previewPartNumbers),
+            BulkIPropertyLayout.FindReplace(_find, _replace, _targetProperty, _scope,
+                _caseSensitive, _wholeWord, _regex, replacePreview, tickMatches),
+            _grid, _log, BulkIPropertyLayout.Actions(apply, _save, _includeLibrary, _browserName, _status));
     }
 
     private void Reload()

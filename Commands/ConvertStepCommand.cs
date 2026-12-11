@@ -3,7 +3,6 @@ using InventorDxfExporter.Core;
 using InventorDxfExporter.Services;
 using InventorDxfExporter.Settings;
 using InventorDxfExporter.UI.Forms;
-using System.Diagnostics;
 using System.Windows.Forms;
 using InventorApplication = Inventor.Application;
 
@@ -42,40 +41,17 @@ public sealed class ConvertStepCommand
             }
             catch (Exception ex)
             {
+                progress.Close();
                 MessageBox.Show(owner, "Convert bị lỗi: " + ex.Message, "Convert STEP", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             progress.Close();
         }
-        var summary = $"Thành công: {result.Success}\nBỏ qua: {result.Skipped}\nLỗi: {result.Errors}";
-        if (!string.IsNullOrWhiteSpace(result.LogFile)) summary += "\nLog: " + result.LogFile;
-        if (result.Messages.Count > 0) summary += "\n\n" + string.Join("\n", result.Messages);
-        MessageBox.Show(owner, summary, "Kết quả Convert STEP", MessageBoxButtons.OK,
-            result.Errors > 0 ? MessageBoxIcon.Warning : MessageBoxIcon.Information);
+        var summary = $"Thành công: {result.Success}   ·   Bỏ qua: {result.Skipped}   ·   Lỗi: {result.Errors}";
+        var details = string.Join(System.Environment.NewLine, result.Messages);
         if (!string.IsNullOrWhiteSpace(result.LogFile))
-        {
-            var answer = MessageBox.Show(
-                owner,
-                $"Đã ghi log:\n{result.LogFile}\n\nBạn có muốn mở thư mục chứa log không?",
-                "Mở thư mục log",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
-            if (answer == DialogResult.Yes)
-            {
-                try
-                {
-                    Process.Start(new ProcessStartInfo
-                    {
-                        FileName = System.IO.Path.GetDirectoryName(result.LogFile)!,
-                        UseShellExecute = true
-                    });
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(owner, "Không mở được thư mục log: " + ex.Message,
-                        "Convert STEP", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-            }
-        }
+            details = $"Nhật ký: {result.LogFile}\r\n\r\n" + details;
+        UiStyles.ShowOperationResult(owner, "Kết quả chuyển đổi STEP", summary, details,
+            System.IO.Path.GetDirectoryName(result.LogFile));
     }
 }

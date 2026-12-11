@@ -4,7 +4,7 @@
     <OutputType>Library</OutputType>
     <AssemblyName>InventorDxfExporter</AssemblyName>
     <RootNamespace>InventorDxfExporter</RootNamespace>
-    <ProductVersion>1.0.27</ProductVersion>
+    <ProductVersion>1.0.31</ProductVersion>
     <Version>$(ProductVersion)</Version>
     <AssemblyVersion>$(ProductVersion).0</AssemblyVersion>
     <FileVersion>$(ProductVersion).0</FileVersion>
@@ -16,6 +16,7 @@
     <InventorBinPath Condition="'$(InventorBinPath)' == ''">C:\Program Files\Autodesk\Inventor 2027\Bin</InventorBinPath>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ExportSettingsPreview" />
     <Compile Remove="obj\**\*.cs" />
     <Compile Remove="Preview\**\*.cs" />
     <Compile Remove="Skill\**\*.cs" />

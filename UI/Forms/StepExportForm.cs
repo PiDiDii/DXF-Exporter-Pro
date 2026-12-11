@@ -2,7 +2,6 @@ using Inventor;
 using InventorDxfExporter.Core;
 using InventorDxfExporter.Services;
 using InventorDxfExporter.Settings;
-using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using InventorApplication = Inventor.Application;
@@ -223,7 +222,7 @@ public sealed class StepExportForm : Form
         _close.MinimumSize = new Size(100, 36);
         _export.MinimumSize = new Size(112, 36);
         _settingsButton.MinimumSize = new Size(104, 36);
-        var buttons = UiStyles.CreateFooter(_settingsButton, _export, _close);
+        var buttons = UiStyles.CreateFooter(_export, _close, _settingsButton);
         buttons.Padding = new Padding(12, 5, 16, 11);
         footer.Controls.Add(buttons, 0, 1);
         footer.SetColumnSpan(buttons, 2);
@@ -309,16 +308,17 @@ public sealed class StepExportForm : Form
             var selectedForPreview = _items.Where(item => item.Export).ToList();
             if (selectedForPreview.Count == 0)
             {
-                MessageBox.Show(this, "ChÆ°a chá»n chi tiáº¿t nÃ o Ä‘á»ƒ xuáº¥t.", Text,
+                MessageBox.Show(this, "Chưa chọn chi tiết nào để xuất.", Text,
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            foreach (var item in selectedForPreview)
+            for (var index = 0; index < selectedForPreview.Count; index++)
             {
-                item.Status = "Xem trÆ°á»›c";
-                ReportProgress(selectedForPreview.IndexOf(item) + 1, selectedForPreview.Count, item);
+                var item = selectedForPreview[index];
+                item.Status = "Xem trước";
+                ReportProgress(index + 1, selectedForPreview.Count, item);
             }
-            MessageBox.Show(this, "ÄÃ¢y lÃ  xem trÆ°á»›c giao diá»‡n. KhÃ´ng cÃ³ file STEP nÃ o Ä‘Æ°á»£c táº¡o.",
+            MessageBox.Show(this, "Đây là chế độ xem trước. Không có tệp STEP nào được tạo.",
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
@@ -385,33 +385,12 @@ public sealed class StepExportForm : Form
         _settings.LastFolder = folder;
         _settingsStore.Save(_settings);
 
-        var message = result!.Cancelled ? "Đã dừng." : "Hoàn tất.";
-        message += $"\nĐã xuất: {result.Success}\nBỏ qua: {result.Skipped}\nLỗi: {result.Failed}";
+        var status = result!.Cancelled ? "Đã dừng" : "Hoàn tất";
+        var summary = $"{status}   ·   Đã xuất: {result.Success}   ·   Bỏ qua: {result.Skipped}   ·   Lỗi: {result.Failed}";
+        var details = "Thư mục: " + folder;
         if (result.Errors.Count > 0)
-        {
-            message += "\n\nChi tiết lỗi:\n - " +
-                string.Join("\n - ", result.Errors.Take(10));
-            if (result.Errors.Count > 10)
-                message += "\n ...";
-        }
-        message += "\n\nThư mục: " + folder + "\nMở thư mục chứa file?";
-
-        if (MessageBox.Show(this, message, Text,
-            MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "explorer.exe",
-                    Arguments = "\"" + folder + "\"",
-                    UseShellExecute = true
-                });
-            }
-            catch
-            {
-            }
-        }
+            details += "\r\n\r\nChi tiết lỗi:\r\n" + string.Join("\r\n", result.Errors);
+        UiStyles.ShowOperationResult(this, "Kết quả xuất STEP", summary, details, folder);
     }
 
     private void ReportProgress(int completed, int total, StepPartItem item)
@@ -434,7 +413,8 @@ public sealed class StepExportForm : Form
                 break;
             }
         }
-        Application.DoEvents();
+        if (!_previewMode)
+            Application.DoEvents();
     }
 
     private StepDuplicateAnswer AskDuplicate(string path)
@@ -523,44 +503,52 @@ public sealed class StepExportSettingsForm : Form
         var saveMode = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(250, 40),
-            Size = new Size(380, 25)
+            Dock = DockStyle.Fill,
+            AccessibleName = "Vị trí lưu STEP"
         };
         saveMode.Items.AddRange(["Hỏi vị trí lưu", "Thư mục cố định", "Thư mục STEP cạnh file đang mở"]);
         saveMode.SelectedIndex = (int)_settings.SaveMode;
 
         var folder = new TextBox
         {
-            Location = new Point(250, 84),
-            Size = new Size(310, 25),
+            Dock = DockStyle.Fill,
+            AccessibleName = "Thư mục cố định",
             Text = _settings.FixedFolder
         };
-        var browse = UiStyles.CreateFolderPicker(this, folder, "...", "Chọn thư mục lưu STEP");
-        browse.Location = new Point(566, 83);
+        var browse = UiStyles.CreateFolderPicker(this, folder, "Duyệt…", "Chọn thư mục lưu STEP");
 
         var duplicate = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList,
-            Location = new Point(250, 128),
-            Size = new Size(380, 25)
+            Dock = DockStyle.Fill,
+            AccessibleName = "Khi tệp STEP đã tồn tại"
         };
         duplicate.Items.AddRange(["Hỏi", "Ghi đè", "Bỏ qua"]);
         duplicate.SelectedIndex = (int)_settings.DuplicateMode;
 
-        Controls.Add(MakeLabel("Lựa chọn lưu file STEP", 30, 44));
-        Controls.Add(saveMode);
-        Controls.Add(MakeLabel("Thư mục cố định", 30, 88));
-        Controls.Add(folder);
-        Controls.Add(browse);
-        Controls.Add(MakeLabel("Khi file STEP đã tồn tại", 30, 132));
-        Controls.Add(duplicate);
-
         var save = UiStyles.CreateButton("Lưu cài đặt", primary: true);
-        save.Location = new Point(400, 205);
-        var close = UiStyles.CreateButton("Đóng");
-        close.Location = new Point(530, 205);
-        Controls.Add(save);
-        Controls.Add(close);
+        var close = UiStyles.CreateButton("Hủy");
+        close.DialogResult = DialogResult.Cancel;
+        var fields = UiStyles.CreateFieldGrid(3);
+        fields.ColumnStyles[0].Width = 178;
+        fields.Margin = new Padding(8, 4, 8, 0);
+        fields.Controls.Add(UiStyles.CreateFieldLabel("Vị trí lưu STEP"), 0, 0);
+        fields.Controls.Add(saveMode, 1, 0);
+        fields.SetColumnSpan(saveMode, 2);
+        fields.Controls.Add(UiStyles.CreateFieldLabel("Thư mục cố định"), 0, 1);
+        fields.Controls.Add(folder, 1, 1);
+        fields.Controls.Add(browse, 2, 1);
+        fields.Controls.Add(UiStyles.CreateFieldLabel("Khi tệp đã tồn tại"), 0, 2);
+        fields.Controls.Add(duplicate, 1, 2);
+        fields.SetColumnSpan(duplicate, 2);
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        root.Controls.Add(UiStyles.CreateHeader(Text, "Đặt vị trí lưu mặc định và cách xử lý tệp trùng tên."), 0, 0);
+        root.Controls.Add(fields, 0, 1);
+        root.Controls.Add(UiStyles.CreateFooter(save, close), 0, 2);
+        Controls.Add(root);
 
         void UpdateFolderEnabled()
         {
@@ -584,16 +572,9 @@ public sealed class StepExportSettingsForm : Form
             _settings.DuplicateMode = (StepDuplicateMode)duplicate.SelectedIndex;
             DialogResult = DialogResult.OK;
         };
-        close.Click += (_, _) => DialogResult = DialogResult.Cancel;
+        AcceptButton = save;
         CancelButton = close;
     }
-
-    private static Label MakeLabel(string text, int x, int y) => new()
-    {
-        Text = text,
-        AutoSize = true,
-        Location = new Point(x, y)
-    };
 }
 
 public sealed class StepDuplicateForm : Form
@@ -604,42 +585,53 @@ public sealed class StepDuplicateForm : Form
     {
         UiStyles.Initialize(this);
         Text = "File đã tồn tại";
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(520, 210);
+        ClientSize = new Size(530, 270);
+        MinimumSize = new Size(440, 275);
 
-        Controls.Add(new Label
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.Controls.Add(UiStyles.CreateHeader(Text, "Chọn cách xử lý tệp STEP trùng đường dẫn."), 0, 0);
+        root.Controls.Add(new TextBox
         {
-            Text = "File STEP đã tồn tại:\n" + existingPath,
-            AutoSize = false,
-            Location = new Point(20, 20),
-            Size = new Size(480, 70)
-        });
+            Text = existingPath,
+            AccessibleName = "Đường dẫn STEP đã tồn tại",
+            ReadOnly = true,
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(16, 8, 16, 8)
+        }, 0, 1);
 
-        var overwrite = UiStyles.CreateButton("Ghi đè");
-        overwrite.Location = new Point(20, 120);
-        overwrite.Click += (_, _) => { Answer = StepDuplicateAnswer.Overwrite; DialogResult = DialogResult.OK; };
-        var overwriteAll = UiStyles.CreateButton("Ghi đè tất cả");
-        overwriteAll.Location = new Point(125, 120);
-        overwriteAll.Click += (_, _) => { Answer = StepDuplicateAnswer.OverwriteAll; DialogResult = DialogResult.OK; };
-        var skip = UiStyles.CreateButton("Bỏ qua");
-        skip.Location = new Point(250, 120);
-        skip.Click += (_, _) => { Answer = StepDuplicateAnswer.Skip; DialogResult = DialogResult.OK; };
-        var skipAll = UiStyles.CreateButton("Bỏ qua tất cả");
-        skipAll.Location = new Point(340, 120);
-        skipAll.Click += (_, _) => { Answer = StepDuplicateAnswer.SkipAll; DialogResult = DialogResult.OK; };
+        Button CreateChoice(string label, StepDuplicateAnswer answer)
+        {
+            var button = UiStyles.CreateButton(label);
+            button.Click += (_, _) =>
+            {
+                Answer = answer;
+                DialogResult = DialogResult.OK;
+            };
+            return button;
+        }
+
         var cancel = UiStyles.CreateButton("Hủy");
-        cancel.Location = new Point(425, 160);
-        cancel.Click += (_, _) => { Answer = StepDuplicateAnswer.Cancel; DialogResult = DialogResult.Cancel; };
-
-        Controls.Add(overwrite);
-        Controls.Add(overwriteAll);
-        Controls.Add(skip);
-        Controls.Add(skipAll);
-        Controls.Add(cancel);
+        cancel.DialogResult = DialogResult.Cancel;
+        var skip = CreateChoice("Bỏ qua", StepDuplicateAnswer.Skip);
+        var footer = UiStyles.CreateFooter(cancel, skip,
+            CreateChoice("Bỏ qua tất cả", StepDuplicateAnswer.SkipAll),
+            CreateChoice("Ghi đè", StepDuplicateAnswer.Overwrite),
+            CreateChoice("Ghi đè tất cả", StepDuplicateAnswer.OverwriteAll));
+        footer.AutoSize = true;
+        footer.WrapContents = true;
+        root.Controls.Add(footer, 0, 2);
+        Controls.Add(root);
         CancelButton = cancel;
+        ActiveControl = skip;
     }
 }
 
@@ -659,14 +651,18 @@ public sealed class StepPreviewForm : Form
             SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.White
         };
-        picture.Image = Image.FromFile(previewPath);
-        Controls.Add(picture);
-        CancelButton = new Button();
-        KeyPreview = true;
-        KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Escape)
-                Close();
-        };
+        using var source = Image.FromFile(previewPath);
+        var preview = new Bitmap(source);
+        picture.Image = preview;
+        Disposed += (_, _) => preview.Dispose();
+        var close = UiStyles.CreateButton("Đóng");
+        close.DialogResult = DialogResult.Cancel;
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        root.Controls.Add(picture, 0, 0);
+        root.Controls.Add(UiStyles.CreateFooter(close), 0, 1);
+        Controls.Add(root);
+        CancelButton = close;
     }
 }

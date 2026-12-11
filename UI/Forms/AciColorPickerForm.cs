@@ -18,8 +18,6 @@ internal sealed class AciColorPickerForm : Form
         MaximizeBox = false;
         ShowInTaskbar = false;
         ClientSize = new Size(560, 440);
-        MinimumSize = new Size(560, 440);
-        MaximumSize = new Size(560, 440);
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -102,9 +100,10 @@ internal sealed class AciColorPickerForm : Form
             FlatStyle = FlatStyle.Flat,
             Margin = new Padding(1),
             Dock = DockStyle.Fill,
-            TabStop = false,
-            Text = colorIndex is null ? "" : "",
-            Tag = colorIndex
+            Text = colorIndex?.ToString(CultureInfo.InvariantCulture) ?? "Mặc định",
+            AccessibleName = colorIndex is int code ? $"Màu ACI {code}" : "Màu mặc định",
+            ForeColor = previewColor.GetBrightness() > 0.5f ? Color.Black : Color.White,
+            UseVisualStyleBackColor = false
         };
         swatch.FlatAppearance.BorderColor = selectedColor == colorIndex
             ? Color.FromArgb(0, 120, 215)
@@ -129,7 +128,6 @@ internal sealed class AciColorPickerForm : Form
         };
         var cancel = UiStyles.CreateButton("Hủy");
         cancel.DialogResult = DialogResult.Cancel;
-        actions.Controls.Add(cancel);
         var ok = UiStyles.CreateButton("OK", primary: true);
         ok.Click += (_, _) =>
         {
@@ -137,6 +135,7 @@ internal sealed class AciColorPickerForm : Form
             Close();
         };
         actions.Controls.Add(ok);
+        actions.Controls.Add(cancel);
         CancelButton = cancel;
         return actions;
     }

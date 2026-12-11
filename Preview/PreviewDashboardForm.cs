@@ -19,17 +19,27 @@ internal sealed class PreviewDashboardForm : Form
         MaximizeBox = false;
         ClientSize = new System.Drawing.Size(600, 460);
 
-        var settings = CreateSettings();
         var preflight = CreatePreflightResult();
+        ExportItem[] parts =
+        [
+            new(@"C:\Mau\KhungTrai.ipt", "Khung trái", "SPCC", "T2", 2, 350, 210, PartNumber: "KT-001"),
+            new(@"C:\Mau\NapTren.ipt", "Nắp trên", "SUS304", "T3", 1, 450, 270, PartNumber: "NT-002"),
+            new(@"C:\Mau\TaiGa.ipt", "Tai gá", "SPCC", "T2", 8, 75, 45, PartNumber: "TG-003")
+        ];
         _previews = new (string Name, Action Open)[]
         {
             ("Cài đặt xuất DXF", () => ShowDialog(new ExportSettingsForm(CreateSettings(), previewMode: true))),
             ("Xuất DXF", () => ShowDialog(new DxfExportForm(CreateSettings()))),
+            ("Chọn chi tiết xuất DXF", () => ShowDialog(new DxfExportFilterForm(parts))),
             ("Convert STEP", () => ShowDialog(new ConvertStepForm(CreateSettings()))),
             ("Xuất STEP", () => ShowDialog(StepExportForm.CreatePreviewForm())),
+            ("Cài đặt xuất STEP", () => ShowDialog(new StepExportSettingsForm(new StepExportSettings()))),
+            ("Tệp STEP trùng đường dẫn", () => ShowDialog(new StepDuplicateForm(
+                @"C:\Mau\CumLapRap\TaiLieuSanXuat\PhuongAnA\STEP\Cum-Khung-Trai-Tham-Khao.stp"))),
             ("Xuất BOM", () => ShowDialog(new BomForm(new BomExportSettings(), _ => { }))),
+            ("Xem trước BOM", () => ShowDialog(new BomPreviewForm(parts))),
             ("Sửa Property hàng loạt", () => ShowDialog(new BulkIPropertyPreviewForm())),
-            ("Kiểm tra lỗ đồng tâm", () => ShowDialog(new HoleConcentricityPreviewForm())),
+            ("Kiểm tra lỗ và đếm bu lông", ShowHoleInspectionPreview),
             ("Kiểm tra trước khi xuất", () => ShowDialog(new PreflightReviewForm(preflight))),
             ("Tiến trình thao tác", ShowProgressPreview)
         };
@@ -82,6 +92,38 @@ internal sealed class PreviewDashboardForm : Form
     private void ShowDialog(Form form)
     {
         using (form) form.ShowDialog(this);
+    }
+
+    private void ShowHoleInspectionPreview()
+    {
+        using var form = new HoleConcentricityForm(previewMode: true);
+        InspectionHole[] sampleHoles =
+        [
+            Sample(1, "Tấm đế:1", 0, 0),
+            Sample(2, "Tấm đỡ:1", 0.02, 4),
+            Sample(3, "Tấm đế:1", 45, 0),
+            Sample(4, "Tấm đỡ:1", 45.6, 4),
+            Sample(5, "Tấm đế:1", 90, 0),
+            Sample(6, "Tấm đỡ:1", 90.01, 4),
+            Sample(7, "Tấm ép:1", 90.03, 8),
+            Sample(8, "Tấm đế:1", 135, 0)
+        ];
+        form.SetSelectionCount(3);
+        form.SetModelStateAvailable(true);
+        form.InspectionRequested += (_, options) => ShowSampleResult(options);
+        form.ModelStateRequested += () => form.SetStatus("Xem trước Model State KiemTraLo.");
+        form.ShowColorsRequested += () => form.SetStatus("Trong Inventor, màu hiện trên lỗ tương ứng.");
+        form.ClearColorsRequested += () => form.SetStatus("Đã xóa màu kiểm tra trong bản xem trước.");
+        form.FocusRequested += row => form.SetStatus($"Vị trí mẫu trên {row.First.PlateName}.");
+        ShowSampleResult(new HoleInspectionOptions());
+        form.ShowDialog(this);
+
+        void ShowSampleResult(HoleInspectionOptions options) =>
+            form.ShowResult(HoleMatcher.Inspect(sampleHoles, options),
+                ["Dữ liệu minh họa. Bản xem trước không kết nối Inventor."], options);
+
+        static InspectionHole Sample(int id, string plate, double x, double z) =>
+            new(id, plate, plate, new HolePoint(x, 0, z), new HolePoint(0, 0, 1), 8.5);
     }
 
     private void ShowProgressPreview()
