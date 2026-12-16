@@ -23,6 +23,20 @@ SỬA IPROPERTY
   chọn các hàng cần ghi rồi bấm “Áp dụng thay đổi”.
 - Khi cần lưu xuống đĩa, chọn “Lưu file sau khi áp dụng”.
 
+KIỂM TRA LỖ VÀ BU LÔNG
+- Mở bản lắp, chọn “Kiểm tra lỗ và bu lông” và chọn phạm vi cần kiểm tra.
+  Dung sai đồng tâm mặc định là 0,05 mm. Độ lệch ngang tối đa là 3 mm,
+  khoảng cách dọc trục tối đa là 30 mm. Có thể sửa cả ba giá trị.
+- Để lọc theo kích thước, bật “Chỉ cặp lỗ theo đường kính” và nhập
+  ØA, ØB theo mm. Đảo thứ tự hai đường kính cho cùng kết quả.
+- Bấm “Chạy kiểm tra”. Mỗi cặp chỉ tính một lần. Ba tấm chung trục
+  có hai cặp liền kề nhưng chỉ tính một vị trí bu lông.
+- Chọn dòng trong “Chi tiết lỗ” rồi bấm “Tìm lỗ trên mô hình”.
+  Để tô toàn bộ kết quả, bấm “Hiện màu”. Có thể bấm “Xóa màu kiểm tra”
+  trên thẻ “DXF Exporter” sau khi đóng báo cáo.
+- Bấm “Tạo / mở Design View” để dùng khung nhìn riêng KiemTraLo.
+  Khi lưu bản lắp, khung nhìn được giữ lại. Màu kiểm tra là tạm thời.
+
 XUẤT DXF
 - Trên thẻ “DXF Exporter”, chọn “Xuất DXF” để xuất chi tiết kim loại tấm.
 - Lọc theo vật liệu và độ dày, rồi đánh dấu các chi tiết cần xuất.

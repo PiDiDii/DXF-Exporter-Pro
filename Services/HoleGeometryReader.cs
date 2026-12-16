@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Inventor;
 using InventorDxfExporter.Core;
@@ -17,21 +18,24 @@ internal static class HoleGeometryReader
 
     private sealed record Plate(ComponentOccurrence Occurrence, string Id, string Label);
     private sealed record BoreAxis(HolePoint Origin, HolePoint Direction, double? RadiusMm);
-    private sealed record Rim(HolePoint Center, HolePoint Normal, bool Inner, Edge[] Edges);
+    private readonly record struct RimEdge(int Key, Edge Entity);
+    private sealed record Rim(HolePoint Center, HolePoint Normal, bool Inner, RimEdge[] Edges);
+    private sealed record PlanarLoops(Rim[] Round, Dictionary<int, Rim> ByEdge, bool HasNonRound);
     private sealed record Opening(Rim Rim, double Distance, double Outward);
     private sealed record Bore(HolePoint Center, HolePoint Direction, double DiameterMm, IReadOnlyList<object> Rims);
 
     public static HoleGeometryReadResult Read(AssemblyDocument document, bool selectedOnly, IOperationMonitor monitor)
     {
         var warnings = new List<string>();
+        var progress = new ScanProgress(monitor);
+        progress.SetStage(0, 0, "Assembly", "Đang xác định phạm vi", immediate: true);
         var selected = selectedOnly ? SelectedPaths(document) : null;
         var plates = new List<Plate>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var ignoredContentParts = 0;
-        monitor.Report(new OperationProgress(0, 0, "Assembly", "Đang xác định phạm vi"));
         foreach (ComponentOccurrence occurrence in document.ComponentDefinition.Occurrences.AllLeafOccurrences[Type.Missing])
         {
-            monitor.CancellationToken.ThrowIfCancellationRequested();
+            progress.Checkpoint();
             string? label = null;
             try
             {
@@ -46,7 +50,11 @@ internal static class HoleGeometryReader
                 }
                 var (id, path) = GetPath(occurrence);
                 if ((selected is null || selected.Contains(id)) && seen.Add(id))
+                {
                     plates.Add(new Plate(occurrence, id, path));
+                    if (selected is not null && plates.Count == selected.Count)
+                        break;
+                }
             }
             catch (COMException ex)
             {
@@ -65,13 +73,13 @@ internal static class HoleGeometryReader
         for (var index = 0; index < plates.Count; index++)
         {
             var plate = plates[index];
-            monitor.Report(new OperationProgress(index, plates.Count, plate.Label, "Đang đọc hình học lỗ xuyên"));
+            progress.SetStage(index, plates.Count, plate.Label, "Đang đọc hình học lỗ xuyên");
             try
             {
                 var nonSolid = 0;
                 foreach (SurfaceBody body in plate.Occurrence.SurfaceBodies)
                 {
-                    monitor.CancellationToken.ThrowIfCancellationRequested();
+                    progress.Checkpoint();
                     try
                     {
                         if (!body.IsSolid)
@@ -80,7 +88,7 @@ internal static class HoleGeometryReader
                             continue;
                         }
 
-                        var reader = new BodyReader(scale, monitor.CancellationToken);
+                        var reader = new BodyReader(scale, progress);
                         var bores = reader.Read(body);
                         foreach (var bore in bores)
                         {
@@ -104,7 +112,7 @@ internal static class HoleGeometryReader
                 warnings.Add($"{plate.Label}: không đọc hết hình học chi tiết ({ex.Message}).");
             }
         }
-        monitor.Report(new OperationProgress(plates.Count, plates.Count, string.Empty, "Đã đọc hình học lỗ"));
+        progress.SetStage(plates.Count, plates.Count, string.Empty, "Đã đọc hình học lỗ", immediate: true);
         return new HoleGeometryReadResult(holes, warnings);
     }
 
@@ -131,13 +139,38 @@ internal static class HoleGeometryReader
         return (string.Concat(names.Select(name => $"{name.Length}:{name}")), string.Join(" › ", names));
     }
 
-    private sealed class BodyReader(double scale, CancellationToken cancellationToken)
+    private sealed class ScanProgress(IOperationMonitor monitor)
+    {
+        private static readonly TimeSpan ReportInterval = TimeSpan.FromMilliseconds(80);
+        private readonly CancellationToken _cancellation = monitor.CancellationToken;
+        private OperationProgress _current = new(0, 0, string.Empty, string.Empty);
+        private long _lastReport;
+
+        public void SetStage(int completed, int total, string item, string stage, bool immediate = false)
+        {
+            _current = new OperationProgress(completed, total, item, stage);
+            Checkpoint(immediate);
+        }
+
+        public void Checkpoint(bool immediate = false)
+        {
+            _cancellation.ThrowIfCancellationRequested();
+            if (!immediate && Stopwatch.GetElapsedTime(_lastReport) < ReportInterval)
+                return;
+
+            monitor.Report(_current);
+            _lastReport = Stopwatch.GetTimestamp();
+            _cancellation.ThrowIfCancellationRequested();
+        }
+    }
+
+    private sealed class BodyReader(double scale, ScanProgress progress)
     {
         // Transient keys identify topology only within this body and the unchanged document state.
         private readonly Dictionary<int, BoreAxis?> _axes = [];
-        private readonly Dictionary<int, Rim[]> _loops = [];
+        private readonly Dictionary<int, PlanarLoops> _loops = [];
+        private readonly Dictionary<int, HolePoint> _planarNormals = [];
         private readonly HashSet<int> _visitedWalls = [];
-        private readonly HashSet<int> _nonRoundPlanes = [];
         private readonly HashSet<int> _handledRims = [];
         private readonly HashSet<int> _holesOnPlanarFaces = [];
 
@@ -148,17 +181,20 @@ internal static class HoleGeometryReader
             var bores = new List<Bore>();
             foreach (Face face in body.Faces)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (face.SurfaceType == SurfaceTypeEnum.kPlaneSurface)
+                progress.Checkpoint();
+                var type = face.SurfaceType;
+                if (type == SurfaceTypeEnum.kPlaneSurface)
                 {
-                    GetRoundLoops(face);
+                    GetRoundLoops(face, face.TransientKey);
                     continue;
                 }
-                if (face.SurfaceType != SurfaceTypeEnum.kCylinderSurface || _visitedWalls.Contains(face.TransientKey)
-                    || ReadAxis(face) is not { } axis)
+                if (type != SurfaceTypeEnum.kCylinderSurface)
+                    continue;
+                var key = face.TransientKey;
+                if (_visitedWalls.Contains(key) || ReadAxis(face, key) is not { } axis)
                     continue;
 
-                var bore = FollowBore(face, axis);
+                var bore = FollowBore(face, key, axis);
                 if (bore is not null)
                     bores.Add(bore);
                 else
@@ -169,52 +205,60 @@ internal static class HoleGeometryReader
             return bores;
         }
 
-        private Bore? FollowBore(Face first, BoreAxis reference)
+        private Bore? FollowBore(Face first, int firstKey, BoreAxis reference)
         {
-            var queue = new Queue<Face>();
-            queue.Enqueue(first);
-            _visitedWalls.Add(first.TransientKey);
+            var queue = new Queue<(Face Face, BoreAxis Axis)>();
+            queue.Enqueue((first, reference));
+            _visitedWalls.Add(firstKey);
             var minRadius = reference.RadiusMm!.Value;
             var openings = new List<Opening>();
             var examinedPlanarEdges = new HashSet<int>();
             while (queue.TryDequeue(out var wall))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (ReadAxis(wall)?.RadiusMm is { } radius)
+                progress.Checkpoint();
+                if (wall.Axis.RadiusMm is { } radius)
                     minRadius = Math.Min(radius, minRadius);
 
-                foreach (Edge edge in wall.Edges)
-                foreach (Face neighbor in edge.Faces)
+                foreach (Edge edge in wall.Face.Edges)
                 {
-                    if (VisitWall(neighbor, reference, queue))
-                        continue;
-                    if (neighbor.SurfaceType != SurfaceTypeEnum.kPlaneSurface || !examinedPlanarEdges.Add(edge.TransientKey))
-                        continue;
-
-                    var loops = GetRoundLoops(neighbor);
-                    var rim = loops.FirstOrDefault(loop => loop.Edges.Any(item => item.TransientKey == edge.TransientKey));
-                    if (rim is null || !SameLine(reference, rim.Center, rim.Normal))
-                        continue;
-
-                    // An annular shoulder connects the two diameters of a stepped bore.
-                    if (loops.Length == 2 && !_nonRoundPlanes.Contains(neighbor.TransientKey)
-                        && loops[0].Inner != loops[1].Inner && loops.All(loop => SameLine(reference, loop.Center, loop.Normal))
-                        && VisitOtherSide(loops.Single(loop => !ReferenceEquals(loop, rim)), reference, queue))
+                    progress.Checkpoint();
+                    int? edgeKey = null;
+                    foreach (Face neighbor in edge.Faces)
                     {
-                        _handledRims.Add(loops.Single(loop => loop.Inner).Edges[0].TransientKey);
-                        continue;
-                    }
-                    if (!rim.Inner)
-                        continue;
+                        var type = neighbor.SurfaceType;
+                        if (VisitWall(neighbor, type, reference, queue) || type != SurfaceTypeEnum.kPlaneSurface)
+                            continue;
+                        edgeKey ??= edge.TransientKey;
+                        if (!examinedPlanarEdges.Add(edgeKey.Value))
+                            continue;
 
-                    var faceNormal = ReadNormal(neighbor, neighbor.PointOnFace);
-                    var direction = faceNormal.Dot(reference.Direction);
-                    if (Math.Abs(direction) >= ParallelLimit)
-                    {
-                        _handledRims.Add(rim.Edges[0].TransientKey);
-                        foreach (var rimEdge in rim.Edges)
-                            examinedPlanarEdges.Add(rimEdge.TransientKey);
-                        openings.Add(new Opening(rim, (rim.Center - reference.Origin).Dot(reference.Direction), direction));
+                        var planeKey = neighbor.TransientKey;
+                        var plane = GetRoundLoops(neighbor, planeKey);
+                        if (!plane.ByEdge.TryGetValue(edgeKey.Value, out var rim) || !SameLine(reference, rim.Center, rim.Normal))
+                            continue;
+
+                        // An annular shoulder connects the two diameters of a stepped bore.
+                        var loops = plane.Round;
+                        if (loops.Length == 2 && !plane.HasNonRound
+                            && loops[0].Inner != loops[1].Inner && loops.All(loop => SameLine(reference, loop.Center, loop.Normal))
+                            && VisitOtherSide(ReferenceEquals(loops[0], rim) ? loops[1] : loops[0], reference, queue))
+                        {
+                            _handledRims.Add((loops[0].Inner ? loops[0] : loops[1]).Edges[0].Key);
+                            continue;
+                        }
+                        if (!rim.Inner)
+                            continue;
+
+                        if (!_planarNormals.TryGetValue(planeKey, out var faceNormal))
+                            _planarNormals[planeKey] = faceNormal = ReadNormal(neighbor, neighbor.PointOnFace);
+                        var direction = faceNormal.Dot(reference.Direction);
+                        if (Math.Abs(direction) >= ParallelLimit)
+                        {
+                            _handledRims.Add(rim.Edges[0].Key);
+                            foreach (var rimEdge in rim.Edges)
+                                examinedPlanarEdges.Add(rimEdge.Key);
+                            openings.Add(new Opening(rim, (rim.Center - reference.Origin).Dot(reference.Direction), direction));
+                        }
                     }
                 }
             }
@@ -233,33 +277,33 @@ internal static class HoleGeometryReader
 
             var center = reference.Origin + reference.Direction * (start.Distance + span / 2);
             var edges = ordered.SelectMany(opening => opening.Rim.Edges)
-                .DistinctBy(edge => edge.TransientKey).Cast<object>().ToArray();
+                .DistinctBy(edge => edge.Key).Select(edge => (object)edge.Entity).ToArray();
             return new Bore(center, reference.Direction, minRadius * 2, edges);
         }
 
-        private bool VisitOtherSide(Rim rim, BoreAxis reference, Queue<Face> queue)
+        private bool VisitOtherSide(Rim rim, BoreAxis reference, Queue<(Face Face, BoreAxis Axis)> queue)
         {
             var visited = false;
             foreach (var edge in rim.Edges)
-            foreach (Face face in edge.Faces)
-                visited |= VisitWall(face, reference, queue);
+            foreach (Face face in edge.Entity.Faces)
+                visited |= VisitWall(face, face.SurfaceType, reference, queue);
             return visited;
         }
 
-        private bool VisitWall(Face face, BoreAxis reference, Queue<Face> queue)
+        private bool VisitWall(Face face, SurfaceTypeEnum type, BoreAxis reference, Queue<(Face Face, BoreAxis Axis)> queue)
         {
-            if (ReadAxis(face) is not { } next || !SameLine(reference, next.Origin, next.Direction))
+            if (type is not (SurfaceTypeEnum.kCylinderSurface or SurfaceTypeEnum.kConeSurface))
                 return false;
-            if (_visitedWalls.Add(face.TransientKey))
-                queue.Enqueue(face);
+            var key = face.TransientKey;
+            if (ReadAxis(face, key) is not { } next || !SameLine(reference, next.Origin, next.Direction))
+                return false;
+            if (_visitedWalls.Add(key))
+                queue.Enqueue((face, next));
             return true;
         }
 
-        private BoreAxis? ReadAxis(Face face)
+        private BoreAxis? ReadAxis(Face face, int key)
         {
-            if (face.SurfaceType is not (SurfaceTypeEnum.kCylinderSurface or SurfaceTypeEnum.kConeSurface))
-                return null;
-            var key = face.TransientKey;
             if (_axes.TryGetValue(key, out var axis))
                 return axis;
             axis = face.Geometry switch
@@ -281,35 +325,53 @@ internal static class HoleGeometryReader
             return axis;
         }
 
-        private Rim[] GetRoundLoops(Face face)
+        private PlanarLoops GetRoundLoops(Face face, int key)
         {
-            var key = face.TransientKey;
             if (_loops.TryGetValue(key, out var cached))
                 return cached;
             var loops = new List<Rim>();
+            var byEdge = new Dictionary<int, Rim>();
+            var hasNonRound = false;
             foreach (EdgeLoop loop in face.EdgeLoops)
             {
-                var edges = loop.Edges.Cast<Edge>().ToArray();
-                if (edges.Length == 0)
-                    continue;
-
+                progress.Checkpoint();
                 var inner = !loop.IsOuterEdgeLoop;
-                var first = ReadCircle(edges[0]);
-                if (first is null || edges.Skip(1).Any(edge => ReadCircle(edge) is not { } arc
-                        || (first.Value.Center - arc.Center).Length > JoinToleranceMm
-                        || Math.Abs(first.Value.Radius - arc.Radius) > JoinToleranceMm
-                        || Math.Abs(first.Value.Normal.Dot(arc.Normal)) < ParallelLimit))
+                (HolePoint Center, HolePoint Normal, double Radius)? first = null;
+                var edges = new List<RimEdge>();
+                var round = true;
+                foreach (Edge edge in loop.Edges)
                 {
-                    _nonRoundPlanes.Add(key);
+                    progress.Checkpoint();
+                    var circle = ReadCircle(edge);
+                    if (circle is not { } arc || first is { } reference
+                        && ((reference.Center - arc.Center).Length > JoinToleranceMm
+                            || Math.Abs(reference.Radius - arc.Radius) > JoinToleranceMm
+                            || Math.Abs(reference.Normal.Dot(arc.Normal)) < ParallelLimit))
+                    {
+                        round = false;
+                        break;
+                    }
+
+                    first ??= arc;
+                    edges.Add(new RimEdge(edge.TransientKey, edge));
+                }
+                if (!round)
+                {
+                    hasNonRound = true;
                     Skipped += inner ? 1 : 0;
                     continue;
                 }
+                if (first is not { } firstCircle)
+                    continue;
 
                 if (inner)
-                    _holesOnPlanarFaces.Add(edges[0].TransientKey);
-                loops.Add(new Rim(first.Value.Center, first.Value.Normal, inner, edges));
+                    _holesOnPlanarFaces.Add(edges[0].Key);
+                var rim = new Rim(firstCircle.Center, firstCircle.Normal, inner, edges.ToArray());
+                loops.Add(rim);
+                foreach (var edge in rim.Edges)
+                    byEdge.TryAdd(edge.Key, rim);
             }
-            return _loops[key] = loops.ToArray();
+            return _loops[key] = new PlanarLoops(loops.ToArray(), byEdge, hasNonRound);
         }
 
         private (HolePoint Center, HolePoint Normal, double Radius)? ReadCircle(Edge edge)

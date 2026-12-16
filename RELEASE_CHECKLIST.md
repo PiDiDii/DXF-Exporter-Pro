@@ -16,7 +16,7 @@ Dùng checklist này để quyết định MSI có đủ điều kiện phát h�
 - [ ] Đã tăng `ProductVersion` trong project; MSI và DLL dùng cùng phiên bản, và phiên bản cao hơn bản đang cài nếu kiểm tra nâng cấp.
 - [ ] Chạy `.\build-installer.ps1` thành công; build add-in và MSI không có lỗi hoặc cảnh báo WiX ngoài các cảnh báo đã được chủ động suppress.
 - [ ] MSI không còn đóng gói các rule `KiemTra_LoDongTam.vb` và `SuaHangLoat_iProperty.vb`; hai lệnh tương ứng chạy từ DLL C#.
-- [ ] Ribbon Assembly có riêng panel “Tiền xử lý” và “Xử lý”; Ribbon Part có panel “Xử lý”. Không còn lệnh “Đổi Part Number / Browser Name”.
+- [ ] Ribbon Assembly có “Tiền xử lý”, “Kiểm tra lỗ”, “Xử lý” và “Thông tin”. Ribbon Part có “Xử lý” và “Thông tin”. Cả hai hiển thị phiên bản khớp với MSI. Không còn lệnh “Đổi Part Number / Browser Name”.
 - [ ] MSI mới có mặt tại `dist\InventorDxfExporter-Setup.msi`; ghi nhận kích thước hoặc SHA-256 để xác định đúng file đem thử/phát hành.
 - [ ] Không cài add-in bằng cách chép thư mục hoặc manifest thủ công; thử đúng luồng MSI per-user.
 - [ ] Nếu phân phối ngoài phạm vi nội bộ, đã quyết định yêu cầu ký số. Nếu yêu cầu ký, xác minh chữ ký MSI hợp lệ trên máy nhận.
@@ -89,8 +89,14 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 - [ ] Xác nhận tên `BOM_<tên tài liệu>_dd-MM-yy.xlsx`. Thử xuất lại trong ngày, từ chối rồi đồng ý ghi đè, thử tệp đích bị khóa và tệp đích trùng mẫu.
 - [ ] Xác nhận Xuất DXF không cập nhật Description/Thickness và không lưu part nguồn.
 - [ ] Bỏ chọn các layer DXF, đặc biệt `IV_TOOL_CENTER`; xác nhận entity và tên layer đều không còn trong DXF đầu ra khi mở bằng CAD.
-- [ ] Trong Assembly, chạy lệnh **Kiểm tra đồng tâm lỗ** và **Sửa iProperty** từ Ribbon. Xác nhận cửa sổ mở đúng, xử lý dữ liệu và đóng an toàn.
+- [ ] Trong Assembly, chạy **Sửa Iproperty** từ Ribbon. Xác nhận cửa sổ mở đúng, xử lý dữ liệu và đóng an toàn.
 - [ ] Thử BOM sau DXF nếu bật; xác nhận BOM phản ánh trạng thái sau thao tác DXF.
+
+### Kiểm tra lỗ và bu lông
+
+- [ ] Kiểm tra ba ngưỡng mặc định 0,05 / 3 / 30 mm và thay đổi từng ngưỡng. Đối chiếu giá trị áp dụng trên báo cáo và CSV.
+- [ ] Đảo ØA và ØB cho cùng kết quả. Mỗi cặp chỉ tính một lần. Ba tấm chung trục có hai cặp liền kề và một vị trí bu lông.
+- [ ] Kiểm tra tìm từng cặp, hiện màu toàn bộ và xóa màu từ Ribbon sau khi đóng báo cáo. Mở lại Design View `KiemTraLo` không tạo thêm khung nhìn hay Model State.
 
 ## 5. Nâng cấp, sửa và gỡ cài đặt
 

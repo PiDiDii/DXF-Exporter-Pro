@@ -14,6 +14,9 @@ public sealed class HoleConcentricityForm : Form
     private readonly TextBox _tolerance = CreateThresholdInput("Dung sai đồng tâm (mm)");
     private readonly TextBox _search = CreateThresholdInput("Lệch ngang tối đa (mm)");
     private readonly TextBox _axial = CreateThresholdInput("Khoảng cách dọc trục tối đa (mm)");
+    private readonly CheckBox _filterByDiameter = new() { AutoSize = true, Text = "Chỉ cặp lỗ theo đường kính" };
+    private readonly TextBox _diameterA = CreateThresholdInput("Đường kính A (mm)");
+    private readonly TextBox _diameterB = CreateThresholdInput("Đường kính B (mm)");
     private readonly Label _thresholdStatus = UiStyles.CreateMutedLabel(string.Empty);
     private readonly Label _selection = UiStyles.CreateMutedLabel(string.Empty);
     private readonly Label _platePairs = CreateMetricValue();
@@ -29,7 +32,7 @@ public sealed class HoleConcentricityForm : Form
 
     private readonly Button _run = UiStyles.CreateButton("Chạy kiểm tra", primary: true);
     private readonly Button _focus = UiStyles.CreateButton("Tìm lỗ trên mô hình");
-    private readonly Button _modelState = UiStyles.CreateButton("Tạo / mở Model State");
+    private readonly Button _designView = UiStyles.CreateButton("Tạo / mở Design View");
     private readonly Button _showColors = UiStyles.CreateButton("Hiện màu");
     private readonly Button _clearColors = UiStyles.CreateButton("Xóa màu kiểm tra");
     private readonly Button _export = UiStyles.CreateButton("Xuất CSV");
@@ -51,14 +54,17 @@ public sealed class HoleConcentricityForm : Form
     private IReadOnlyList<JointSummary> _summaries = [];
     private IReadOnlyDictionary<int, int> _groupByPosition = new Dictionary<int, int>();
     private IReadOnlyDictionary<int, BoltPosition> _positionById = new Dictionary<int, BoltPosition>();
+    private PairDisplay[] _pairDetails = [];
+    private PairDisplay[] _visiblePairs = [];
     private IReadOnlyList<string> _warningMessages = [];
     private int _selectedCount;
     private bool _scopeInitialized;
-    private bool _modelStateAvailable;
+    private bool _designViewAvailable;
     private bool _busy;
+    private bool _updatingReport;
 
     public event Action<bool, HoleInspectionOptions>? InspectionRequested;
-    public event Action? ModelStateRequested;
+    public event Action? DesignViewRequested;
     public event Action? ShowColorsRequested;
     public event Action? ClearColorsRequested;
     public event Action<HoleMatchRow>? FocusRequested;
@@ -71,7 +77,7 @@ public sealed class HoleConcentricityForm : Form
         Text = "Kiểm tra lỗ và đếm bu lông";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(1100, 665);
-        MinimumSize = new Size(800, 565);
+        MinimumSize = new Size(800, 600);
         ShowInTaskbar = false;
         UiStyles.Initialize(this);
 
@@ -98,30 +104,31 @@ public sealed class HoleConcentricityForm : Form
         layout.Controls.Add(BuildThresholds(), 0, 2);
         layout.Controls.Add(BuildMetrics(), 0, 3);
         layout.Controls.Add(BuildReport(), 0, 4);
-        layout.Controls.Add(CreateBar(_modelState, _showColors, _clearColors, _export, _close), 0, 5);
+        layout.Controls.Add(CreateBar(_designView, _showColors, _clearColors, _export, _close), 0, 5);
         layout.Controls.Add(_status, 0, 6);
         Controls.Add(layout);
 
         _scope.SelectedIndexChanged += (_, _) => RefreshActions();
         SetInspectionOptions(new HoleInspectionOptions());
-        foreach (var input in new[] { _tolerance, _search, _axial })
+        foreach (var input in new[] { _tolerance, _search, _axial, _diameterA, _diameterB })
             input.TextChanged += (_, _) => RefreshActions();
-        _filter.SelectedIndexChanged += (_, _) => RefreshPairs();
-        _pairs.SelectionChanged += (_, _) => RefreshActions();
+        _filterByDiameter.CheckedChanged += (_, _) => RefreshActions();
+        _filter.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_updatingReport)
+                RefreshPairs();
+        };
+        _pairs.CurrentCellChanged += (_, _) => RefreshFocus();
         _run.Click += (_, _) =>
         {
             if (TryGetInspectionOptions(out var options))
                 InspectionRequested?.Invoke(_scope.SelectedIndex == 1, options);
         };
-        _modelState.Click += (_, _) => ModelStateRequested?.Invoke();
+        _designView.Click += (_, _) => DesignViewRequested?.Invoke();
         _showColors.Click += (_, _) => ShowColorsRequested?.Invoke();
         _clearColors.Click += (_, _) => ClearColorsRequested?.Invoke();
-        _focus.Click += (_, _) => FocusPair(_pairs.CurrentRow);
-        _pairs.CellDoubleClick += (_, e) =>
-        {
-            if (e.RowIndex >= 0)
-                FocusPair(_pairs.Rows[e.RowIndex]);
-        };
+        _focus.Click += (_, _) => FocusPair(_pairs.CurrentCell?.RowIndex ?? -1);
+        _pairs.CellDoubleClick += (_, e) => FocusPair(e.RowIndex);
         _export.Click += (_, _) => ExportCsv();
         _close.Click += (_, _) => Close();
         CancelButton = _close;
@@ -145,9 +152,9 @@ public sealed class HoleConcentricityForm : Form
         RefreshActions();
     }
 
-    public void SetModelStateAvailable(bool available)
+    public void SetDesignViewAvailable(bool available)
     {
-        _modelStateAvailable = available;
+        _designViewAvailable = available;
         RefreshActions();
     }
 
@@ -167,6 +174,9 @@ public sealed class HoleConcentricityForm : Form
         _tolerance.Text = options.ToleranceMm.ToString(format, culture);
         _search.Text = options.SearchMm.ToString(format, culture);
         _axial.Text = options.AxialLimitMm.ToString(format, culture);
+        _diameterA.Text = options.DiameterPair?.FirstMm.ToString(format, culture) ?? string.Empty;
+        _diameterB.Text = options.DiameterPair?.SecondMm.ToString(format, culture) ?? string.Empty;
+        _filterByDiameter.Checked = options.DiameterPair is not null;
     }
 
     internal bool TryGetInspectionOptions(out HoleInspectionOptions options) =>
@@ -200,21 +210,40 @@ public sealed class HoleConcentricityForm : Form
         _aligned.Text = Count(_summaries.Sum(group => group.Aligned));
         _offset.Text = Count(_summaries.Sum(group => group.Offset));
 
-        _groups.Rows.Clear();
-        foreach (var group in _summaries)
-            _groups.Rows.Add(GroupCode(group.Id), group.Plates, group.PlateCount,
-                group.Positions, group.Aligned, group.Offset, Measure(group.MaxOffsetMm));
+        SetGridRowCount(_groups, _summaries.Count);
 
-        _filter.SelectedIndex = 0;
-        RefreshPairs();
+        _pairDetails = new PairDisplay[result.Rows.Count];
+        var unmatched = 0;
+        var ambiguous = 0;
+        for (var index = 0; index < result.Rows.Count; index++)
+        {
+            var pair = result.Rows[index];
+            var position = GetPosition(pair);
+            _pairDetails[index] = new PairDisplay(pair, position?.Status ?? pair.Status,
+                GetGroupId(pair.PositionId), position?.MaxOffsetMm);
+            if (pair.Status == HoleMatchStatus.Unmatched)
+                unmatched++;
+            else if (pair.Status == HoleMatchStatus.Ambiguous)
+                ambiguous++;
+        }
+        _updatingReport = true;
+        try
+        {
+            _filter.SelectedIndex = 0;
+            SetVisiblePairs(_pairDetails);
+        }
+        finally
+        {
+            _updatingReport = false;
+        }
         _pairTab.Text = result.Rows.Count == 0 ? "Chi tiết lỗ" : $"Chi tiết lỗ ({Count(result.Rows.Count)})";
         _warningTab.Text = warnings.Count == 0 ? "Cảnh báo" : $"Cảnh báo ({Count(warnings.Count)})";
         _warnings.Text = warnings.Count == 0 ? "Không có cảnh báo hình học." : string.Join(Environment.NewLine, warnings);
         _report.SelectedTab = _summaries.Count == 0 ? _pairTab : _groupTab;
-        var unmatched = result.Rows.Count(row => row.Status == HoleMatchStatus.Unmatched);
-        var ambiguous = result.Rows.Count(row => row.Status == HoleMatchStatus.Ambiguous);
         SetStatus(result.Rows.Count == 0
-            ? "Không tìm thấy lỗ tròn xuyên trong phạm vi đã chọn."
+            ? _appliedOptions.DiameterPair is null
+                ? "Không tìm thấy lỗ tròn xuyên trong phạm vi đã chọn."
+                : "Không tìm thấy cặp lỗ theo hai đường kính đã chọn."
             : $"{Count(unmatched)} lỗ không có đối ứng · {Count(ambiguous)} dòng cần xác nhận");
         RefreshActions();
     }
@@ -231,39 +260,40 @@ public sealed class HoleConcentricityForm : Form
 
     private void RefreshPairs()
     {
-        _pairs.SuspendLayout();
+        var filter = _filter.SelectedIndex > 0 ? (HoleMatchStatus?)(_filter.SelectedIndex - 1) : null;
+        _updatingReport = true;
         try
         {
-            _pairs.Rows.Clear();
-            if (_result is null)
-                return;
-
-            var filter = _filter.SelectedIndex > 0 ? (HoleMatchStatus?)(_filter.SelectedIndex - 1) : null;
-            foreach (var pair in _result.Rows)
-            {
-                var position = GetPosition(pair);
-                var status = position?.Status ?? pair.Status;
-                if (filter is not null && status != filter.Value)
-                    continue;
-                var description = status == pair.Status ? StatusText(pair.Status) : "Đạt cặp, lệch vị trí";
-                var index = _pairs.Rows.Add(GroupCodeFor(pair.PositionId), PositionCode(pair.PositionId),
-                    pair.First.PlateName, pair.Second?.PlateName ?? string.Empty, Diameters(pair), Measure(pair.OffsetMm),
-                    Measure(pair.AxialMm), description);
-                var row = _pairs.Rows[index];
-                row.Tag = pair;
-                row.Cells[^1].Style.ForeColor = StatusColor(status);
-                row.Cells[^1].Style.SelectionForeColor = StatusColor(status);
-                row.Cells[^1].Style.Font = UiStyles.SemiboldFont;
-                if (position is not null)
-                    row.Cells[^1].ToolTipText =
-                        $"{description}. Lệch lớn nhất trong vị trí {Measure(position.MaxOffsetMm)} mm.";
-            }
+            SetVisiblePairs(filter is { } status
+                ? _pairDetails.Where(detail => detail.Status == status).ToArray()
+                : _pairDetails);
         }
         finally
         {
-            _pairs.ResumeLayout();
-            RefreshActions();
+            _updatingReport = false;
         }
+        RefreshFocus();
+    }
+
+    private void SetVisiblePairs(PairDisplay[] details)
+    {
+        _visiblePairs = details;
+        SetGridRowCount(_pairs, details.Length);
+    }
+
+    private static void SetGridRowCount(DataGridView grid, int count)
+    {
+        // WinForms removes shrinking rows one by one when RowCount is set directly.
+        if (grid.RowCount > count)
+            grid.Rows.Clear();
+        grid.RowCount = count;
+        grid.Invalidate();
+    }
+
+    private void RefreshFocus()
+    {
+        if (!_updatingReport)
+            _focus.Enabled = !_busy && (uint)(_pairs.CurrentCell?.RowIndex ?? -1) < (uint)_visiblePairs.Length;
     }
 
     private void RefreshActions()
@@ -278,24 +308,26 @@ public sealed class HoleConcentricityForm : Form
             : "");
         _thresholdStatus.Visible = _thresholdStatus.Text.Length > 0;
         _tolerance.Enabled = _search.Enabled = _axial.Enabled = !_busy;
+        _filterByDiameter.Enabled = !_busy;
+        _diameterA.Enabled = _diameterB.Enabled = !_busy && _filterByDiameter.Checked;
         _scope.Enabled = !_busy;
         var validScope = _scope.SelectedIndex == 0 || _selectedCount is 2 or 3;
         _selection.Text = !validScope ? "Chọn 2 hoặc 3 tấm trong Inventor"
             : _selectedCount == 0 ? string.Empty : $"Đã chọn {_selectedCount} tấm trong Inventor";
         _run.Enabled = !_busy && validScope && thresholdError is null;
         _filter.Enabled = !_busy && hasRows;
-        _modelState.Enabled = !_busy && _modelStateAvailable;
+        _designView.Enabled = !_busy && _designViewAvailable;
         _showColors.Enabled = !_busy && hasRows;
         _clearColors.Enabled = !_busy;
-        _focus.Enabled = !_busy && _pairs.CurrentRow?.Tag is HoleMatchRow;
+        RefreshFocus();
         _export.Enabled = !_busy && !_previewMode && hasResult;
         _close.Enabled = !_busy;
     }
 
-    private void FocusPair(DataGridViewRow? row)
+    private void FocusPair(int rowIndex)
     {
-        if (!_busy && row?.Tag is HoleMatchRow pair)
-            FocusRequested?.Invoke(pair);
+        if (!_busy && (uint)rowIndex < (uint)_visiblePairs.Length)
+            FocusRequested?.Invoke(_visiblePairs[rowIndex].Pair);
     }
 
     private string? ReadInspectionOptions(out HoleInspectionOptions options)
@@ -307,7 +339,16 @@ public sealed class HoleConcentricityForm : Form
             return "Lệch ngang tối đa phải là số lớn hơn hoặc bằng dung sai đồng tâm.";
         if (!ReadNonnegative(_axial, out var axial))
             return "Khoảng cách dọc trục tối đa phải là số lớn hơn hoặc bằng 0.";
-        options = new HoleInspectionOptions((double)tolerance, (double)search, (double)axial);
+        HoleDiameterPair? diameterPair = null;
+        if (_filterByDiameter.Checked)
+        {
+            if (!ReadNonnegative(_diameterA, out var diameterA) || diameterA <= 0)
+                return "Đường kính A phải là số lớn hơn 0.";
+            if (!ReadNonnegative(_diameterB, out var diameterB) || diameterB <= 0)
+                return "Đường kính B phải là số lớn hơn 0.";
+            diameterPair = new HoleDiameterPair((double)diameterA, (double)diameterB);
+        }
+        options = new HoleInspectionOptions((double)tolerance, (double)search, (double)axial) { DiameterPair = diameterPair };
         return null;
 
         static bool ReadNonnegative(TextBox input, out decimal value) =>
@@ -321,17 +362,36 @@ public sealed class HoleConcentricityForm : Form
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 3, RowCount = 2, Margin = Padding.Empty
+            ColumnCount = 1, RowCount = 3, Margin = Padding.Empty
         };
-        for (var index = 0; index < layout.ColumnCount; index++)
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / layout.ColumnCount));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(CreateThresholdField(_tolerance), 0, 0);
-        layout.Controls.Add(CreateThresholdField(_search), 1, 0);
-        layout.Controls.Add(CreateThresholdField(_axial), 2, 0);
-        layout.Controls.Add(_thresholdStatus, 0, 1);
-        layout.SetColumnSpan(_thresholdStatus, 3);
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var fields = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 3, RowCount = 1, Margin = Padding.Empty
+        };
+        for (var index = 0; index < fields.ColumnCount; index++)
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / fields.ColumnCount));
+        fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        fields.Controls.Add(CreateThresholdField(_tolerance), 0, 0);
+        fields.Controls.Add(CreateThresholdField(_search), 1, 0);
+        fields.Controls.Add(CreateThresholdField(_axial), 2, 0);
+        layout.Controls.Add(fields, 0, 0);
+        var diameterTolerance = HoleDiameterPair.ToleranceMm.ToString(CultureInfo.CurrentCulture);
+        var diameterBar = CreateBar(_filterByDiameter, UiStyles.CreateFieldLabel("Ø A (mm)"), _diameterA,
+            UiStyles.CreateFieldLabel("Ø B (mm)"), _diameterB,
+            UiStyles.CreateMutedLabel($"A/B theo hai thứ tự · ±{diameterTolerance} mm"));
+        layout.Controls.Add(diameterBar, 0, 1);
+        layout.Controls.Add(_thresholdStatus, 0, 2);
+        layout.SizeChanged += (_, _) =>
+        {
+            var maxWidth = Math.Max(1, layout.ClientSize.Width - _thresholdStatus.Margin.Horizontal);
+            if (_thresholdStatus.MaximumSize.Width != maxWidth)
+                _thresholdStatus.MaximumSize = new Size(maxWidth, 0);
+        };
         return layout;
     }
 
@@ -389,6 +449,7 @@ public sealed class HoleConcentricityForm : Form
         AddColumn(_groups, "Đạt", 70, 10);
         AddColumn(_groups, "Lệch", 70, 10);
         AddColumn(_groups, "Lệch nhất (mm)", 105, 13);
+        _groups.CellValueNeeded += (_, e) => ReadSummaryCell(e);
         _groupTab.Controls.Add(_groups);
 
         AddColumn(_pairs, "Mã cụm", 62, 7);
@@ -399,6 +460,24 @@ public sealed class HoleConcentricityForm : Form
         AddColumn(_pairs, "Lệch ngang (mm)", 106, 13);
         AddColumn(_pairs, "Dọc trục (mm)", 97, 13);
         AddColumn(_pairs, "Trạng thái", 126, 21);
+        _pairs.CellValueNeeded += (_, e) => ReadPairCell(e);
+        _pairs.CellFormatting += (_, e) =>
+        {
+            if (e.ColumnIndex != _pairs.Columns.Count - 1 || (uint)e.RowIndex >= (uint)_visiblePairs.Length)
+                return;
+            var color = StatusColor(_visiblePairs[e.RowIndex].Status);
+            e.CellStyle.ForeColor = color;
+            e.CellStyle.SelectionForeColor = color;
+            e.CellStyle.Font = UiStyles.SemiboldFont;
+        };
+        _pairs.CellToolTipTextNeeded += (_, e) =>
+        {
+            if (e.ColumnIndex != _pairs.Columns.Count - 1 || (uint)e.RowIndex >= (uint)_visiblePairs.Length)
+                return;
+            var detail = _visiblePairs[e.RowIndex];
+            if (detail.PositionMaxOffsetMm is { } maxOffset)
+                e.ToolTipText = $"{detail.Description}. Lệch lớn nhất trong vị trí {Measure(maxOffset)} mm.";
+        };
         var details = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         details.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -409,6 +488,44 @@ public sealed class HoleConcentricityForm : Form
         _warningTab.Controls.Add(_warnings);
         _report.TabPages.AddRange([_groupTab, _pairTab, _warningTab]);
         return _report;
+    }
+
+    private void ReadSummaryCell(DataGridViewCellValueEventArgs e)
+    {
+        if ((uint)e.RowIndex >= (uint)_summaries.Count)
+            return;
+        var group = _summaries[e.RowIndex];
+        e.Value = e.ColumnIndex switch
+        {
+            0 => GroupCode(group.Id),
+            1 => group.Plates,
+            2 => group.PlateCount,
+            3 => group.Positions,
+            4 => group.Aligned,
+            5 => group.Offset,
+            6 => Measure(group.MaxOffsetMm),
+            _ => null
+        };
+    }
+
+    private void ReadPairCell(DataGridViewCellValueEventArgs e)
+    {
+        if ((uint)e.RowIndex >= (uint)_visiblePairs.Length)
+            return;
+        var detail = _visiblePairs[e.RowIndex];
+        var pair = detail.Pair;
+        e.Value = e.ColumnIndex switch
+        {
+            0 => detail.GroupId is { } id ? GroupCode(id) : string.Empty,
+            1 => PositionCode(pair.PositionId),
+            2 => pair.First.PlateName,
+            3 => pair.Second?.PlateName ?? string.Empty,
+            4 => Diameters(pair),
+            5 => Measure(pair.OffsetMm),
+            6 => Measure(pair.AxialMm),
+            7 => detail.Description,
+            _ => null
+        };
     }
 
     private void ExportCsv()
@@ -512,7 +629,7 @@ public sealed class HoleConcentricityForm : Form
         {
             AccessibleName = name, Dock = DockStyle.Fill, ReadOnly = true, MultiSelect = false,
             SelectionMode = DataGridViewSelectionMode.FullRowSelect, AllowUserToAddRows = false,
-            AllowUserToDeleteRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
+            AllowUserToDeleteRows = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, VirtualMode = true
         };
         UiStyles.StyleGrid(grid);
         return grid;
@@ -527,15 +644,22 @@ public sealed class HoleConcentricityForm : Form
 
     private static string Count(int value) => value.ToString("N0", CultureInfo.CurrentCulture);
     private static string GroupCode(int value) => $"C{value:00}";
-    private string GroupCodeFor(int? position) => position is { } id && _groupByPosition.TryGetValue(id, out var group)
-        ? GroupCode(group) : string.Empty;
+    private int? GetGroupId(int? position) => position is { } id && _groupByPosition.TryGetValue(id, out var group)
+        ? group : null;
+    private string GroupCodeFor(int? position) => GetGroupId(position) is { } group ? GroupCode(group) : string.Empty;
     private BoltPosition? GetPosition(HoleMatchRow pair) => pair.PositionId is { } id
         ? _positionById.GetValueOrDefault(id) : null;
     private static string PositionCode(int? value, string missing = "—") => value is { } id ? $"V{id:000}" : missing;
     private static string Measure(double? value) => value?.ToString("0.######", CultureInfo.CurrentCulture) ?? "—";
-    private static string FormatThresholds(HoleInspectionOptions options) =>
-        string.Format(CultureInfo.CurrentCulture, "đồng tâm {0} mm · lệch ngang {1} mm · dọc trục {2} mm",
+    private static string FormatThresholds(HoleInspectionOptions options)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var thresholds = string.Format(culture, "đồng tâm {0} mm · lệch ngang {1} mm · dọc trục {2} mm",
             options.ToleranceMm, options.SearchMm, options.AxialLimitMm);
+        return options.DiameterPair is { } pair
+            ? thresholds + string.Format(culture, " · cặp Ø {0}/{1} mm", pair.FirstMm, pair.SecondMm)
+            : thresholds;
+    }
     private static string Diameters(HoleMatchRow pair) => $"{Measure(pair.First.DiameterMm)} / {Measure(pair.Second?.DiameterMm)}";
 
     private static string StatusText(HoleMatchStatus status) => status switch
@@ -557,4 +681,9 @@ public sealed class HoleConcentricityForm : Form
     private sealed record JointSummary(int Id, string Plates, int PlateCount, int Positions, int Aligned, int Offset,
         double MaxOffsetMm,
         IReadOnlyList<int> PositionIds);
+
+    private readonly record struct PairDisplay(HoleMatchRow Pair, HoleMatchStatus Status, int? GroupId, double? PositionMaxOffsetMm)
+    {
+        public string Description => Status == Pair.Status ? StatusText(Status) : "Đạt cặp, lệch vị trí";
+    }
 }

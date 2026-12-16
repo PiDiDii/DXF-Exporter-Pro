@@ -11,11 +11,14 @@ namespace InventorDxfExporter.Commands;
 
 internal sealed class HoleConcentricityCommand(InventorApplication application) : IDisposable
 {
-    private const string ModelStateName = "KiemTraLo";
-    private const string ModelStateOwner = "DXFExporterPro_HoleInspection";
+    private const string InspectionViewName = "KiemTraLo";
+    private const string InspectionViewOwner = "DXFExporterPro_HoleInspection";
     private const string Caption = "Kiểm tra lỗ và đếm bu lông";
+    private const int HighlightBatchSize = 256;
     private readonly InventorApplication _application = application;
     private readonly List<HighlightSet> _highlights = [];
+    private HighlightSet? _focusHighlight;
+    private bool _allColorsShown;
     private ApplicationEventsSink_Event? _applicationEvents;
     private ModelStateEventsSink_Event? _modelStateEvents;
     private DocumentEventsSink_Event? _documentEvents;
@@ -23,8 +26,10 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
     private HoleConcentricityForm? _form;
     private HoleGeometryReadResult? _geometry;
     private HoleInspectionResult? _result;
-    private (bool SelectedOnly, HoleInspectionOptions Options)? _lastScan;
-    private bool _changingModelState;
+    private HoleInspectionOptions? _lastOptions;
+    private IReadOnlyDictionary<int, HoleGeometry> _holesById = new Dictionary<int, HoleGeometry>();
+    private IReadOnlyDictionary<int, BoltPosition> _positionsById = new Dictionary<int, BoltPosition>();
+    private bool _changingDesignView;
     private int _revision;
 
     public void Execute()
@@ -60,16 +65,16 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
                 _form = null;
         };
         form.InspectionRequested += (selectedOnly, options) => RunUiAction(() => Inspect(form, document, selectedOnly, options));
-        form.ModelStateRequested += () => RunUiAction(() => OpenInspectionState(form, document));
+        form.DesignViewRequested += () => RunUiAction(() => OpenInspectionView(form, document));
         form.ClearColorsRequested += () => RunUiAction(ClearColors);
-        form.ShowColorsRequested += () => RunUiAction(() => Paint(form, document));
-        form.FocusRequested += row => RunUiAction(() => Paint(form, document, row));
+        form.ShowColorsRequested += () => RunUiAction(() => PaintAll(form, document));
+        form.FocusRequested += row => RunUiAction(() => FocusPair(form, document, row));
 
         UpdateSelection(form, document);
-        if (_result is not null && _geometry is not null && _lastScan is { } scan)
+        if (_result is not null && _geometry is not null && _lastOptions is { } options)
         {
-            form.SetInspectionOptions(scan.Options);
-            form.ShowResult(_result, _geometry.Warnings, scan.Options);
+            form.SetInspectionOptions(options);
+            form.ShowResult(_result, _geometry.Warnings, options);
         }
         form.Show(new InventorWindowOwner(_application.MainFrameHWND));
     }
@@ -87,6 +92,9 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
             throw new InvalidOperationException("Hãy chọn đúng 2 hoặc 3 tấm cấp chi tiết trong Inventor hoặc chọn quét toàn Assembly.");
 
         var revision = _revision;
+        var timing = Stopwatch.StartNew();
+        long geometryMs;
+        long matchingMs;
         form.SetBusy(true);
         try
         {
@@ -96,16 +104,19 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
             using (var monitor = new OperationProgressForm(Caption, owner))
             {
                 monitor.Show(form);
-                geometry = HoleGeometryReader.Read(document, selectedOnly, monitor);
+                var stableMonitor = new InspectionMonitor(monitor, () => revision == _revision && !form.IsDisposed);
+                geometry = HoleGeometryReader.Read(document, selectedOnly, stableMonitor);
+                geometryMs = timing.ElapsedMilliseconds;
                 var holes = geometry.Holes.Select(item => item.Hole).ToArray();
-                var token = monitor.CancellationToken;
+                var token = stableMonitor.CancellationToken;
                 // Only the numeric snapshot crosses threads. Keep COM and the progress UI on the caller's STA.
                 var matching = Task.Run(() => HoleMatcher.Inspect(holes, options, token), token);
                 var pending = new Task[] { matching };
                 while (Task.WaitAny(pending, 75) < 0)
-                    monitor.Report(new OperationProgress(0, 1, "Đang ghép các vị trí lỗ", "Phân tích kết quả"));
+                    stableMonitor.Report(new OperationProgress(0, 1, "Đang ghép các vị trí lỗ", "Phân tích kết quả"));
                 result = matching.GetAwaiter().GetResult();
-                monitor.CancellationToken.ThrowIfCancellationRequested();
+                matchingMs = timing.ElapsedMilliseconds - geometryMs;
+                token.ThrowIfCancellationRequested();
                 monitor.MarkCompleted();
             }
 
@@ -115,9 +126,12 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
             DeleteHighlights();
             _geometry = geometry;
             _result = result;
-            _lastScan = (selectedOnly, options);
+            _lastOptions = options;
+            _holesById = geometry.Holes.ToDictionary(item => item.Hole.Id);
+            _positionsById = result.Positions.ToDictionary(position => position.Id);
             form.ShowResult(result, geometry.Warnings, options);
-            Paint(form, document);
+            Trace.TraceInformation($"Kiểm tra lỗ ({geometry.Holes.Count} lỗ, {result.Rows.Count} dòng): " +
+                $"hình học {geometryMs} ms, ghép {matchingMs} ms, trình bày và dọn màu {timing.ElapsedMilliseconds - geometryMs - matchingMs} ms.");
         }
         catch (OperationCanceledException)
         {
@@ -131,117 +145,186 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
         }
     }
 
-    private void OpenInspectionState(HoleConcentricityForm form, AssemblyDocument document)
+    private void OpenInspectionView(HoleConcentricityForm form, AssemblyDocument document)
     {
         EnsureActive(document);
-        var definition = document.ComponentDefinition;
-        if (definition.IsiAssemblyFactory || definition.IsiAssemblyMember)
-            throw new InvalidOperationException("iAssembly hiện không hỗ trợ Model State kiểm tra.");
-
-        var states = definition.ModelStates;
-        var active = states.ActiveModelState;
-        if (active.ModelStateType == ModelStateTypeEnum.kSubstituteModelStateType)
-            throw new InvalidOperationException("Hãy mở Model State có đầy đủ chi tiết trước khi tạo trạng thái kiểm tra.");
-        if (IsInspectionState(active) && IsOwnedState(active))
+        var manager = document.ComponentDefinition.RepresentationsManager;
+        var views = manager.DesignViewRepresentations;
+        DesignViewRepresentation? target = null;
+        var nameTaken = false;
+        for (var index = 1; index <= views.Count; index++)
         {
-            Paint(form, document);
-            return;
+            var view = views[index];
+            if (!string.Equals(view.Name, InspectionViewName, StringComparison.OrdinalIgnoreCase))
+                continue;
+            nameTaken = true;
+            if (view.AttributeSets.NameIsUsed[InspectionViewOwner])
+                target = view;
+            break;
         }
 
-        ModelState? target = null;
-        for (var index = 1; index <= states.Count; index++)
-        {
-            var state = states[index];
-            if (IsInspectionState(state))
-            {
-                target = state;
-                break;
-            }
-        }
-
+        if (target is null && nameTaken)
+            throw new InvalidOperationException("Tên Design View KiemTraLo đã được dùng trong Assembly. Hãy đổi tên View đang có để tạo View riêng.");
         if (target is null && !document.IsModifiable)
-            throw new InvalidOperationException("Assembly hiện không cho phép thêm Model State.");
-        if (target?.ModelStateType == ModelStateTypeEnum.kSubstituteModelStateType)
-            throw new InvalidOperationException("Tên KiemTraLo đang được dùng cho một Model State thay thế.");
-        if (target is not null && !IsOwnedState(target))
-            throw new InvalidOperationException("Tên KiemTraLo đã được dùng trong Assembly. Hãy đổi tên trạng thái hiện có để add-in tạo trạng thái kiểm tra riêng.");
+            throw new InvalidOperationException("Assembly hiện không cho phép thêm Design View.");
 
-        var previous = _lastScan;
-        DeleteHighlights();
-        _changingModelState = true;
+        _changingDesignView = true;
         try
         {
             if (target is null)
             {
-                target = active.Copy(ModelStateName);
-                target.AttributeSets.Add(ModelStateOwner, false).Add("Purpose", ValueTypeEnum.kStringType, "HoleInspection");
+                target = views.Add(InspectionViewName, false);
+                target.AttributeSets.Add(InspectionViewOwner, false).Add("Purpose", ValueTypeEnum.kStringType, "HoleInspectionView");
             }
-            target.Activate();
+            if (!string.Equals(manager.ActiveDesignViewRepresentation.Name, target.Name, StringComparison.OrdinalIgnoreCase))
+                target.Activate();
         }
         finally
         {
-            _changingModelState = false;
-            InvalidateResults("Model State đã thay đổi. Hãy kiểm tra lại hình học trong trạng thái đang mở.");
+            _changingDesignView = false;
         }
 
-        UpdateSelection(form, document);
-        if (previous is { SelectedOnly: false } && form.TryGetInspectionOptions(out var options))
-            Inspect(form, document, false, options);
-        else
-            form.SetStatus("Đã mở Model State KiemTraLo. Chọn lại các tấm nếu cần, rồi bấm Chạy kiểm tra.");
+        form.SetStatus(_result is null
+            ? "Đã mở Design View KiemTraLo. Bấm Chạy kiểm tra để xem kết quả."
+            : "Đã mở Design View KiemTraLo. Có thể tìm từng cặp hoặc bấm Hiện màu để tô báo cáo.");
     }
 
-    private void Paint(HoleConcentricityForm form, AssemblyDocument document, HoleMatchRow? focus = null)
+    private void FocusPair(HoleConcentricityForm form, AssemblyDocument document, HoleMatchRow row)
     {
         EnsureActive(document);
-        if (_geometry is null || _result is null)
+        if (!_holesById.TryGetValue(row.First.Id, out var first))
+            return;
+
+        var status = row.Status;
+        if (row.PositionId is { } id && _positionsById.TryGetValue(id, out var position)
+            && ColorPriority(position.Status) > ColorPriority(status))
+            status = position.Status;
+
+        var firstFocus = _focusHighlight is null;
+        var set = _focusHighlight ??= document.CreateHighlightSet();
+        if (!firstFocus)
+            set.Clear();
+        SetColor(set, status, 1);
+        var holes = row.Second is { } second && _holesById.TryGetValue(second.Id, out var secondGeometry)
+            ? new[] { first, secondGeometry } : [first];
+        var count = AddBatch(set, _application.TransientObjects, holes);
+        form.SetStatus(count == holes.Length
+            ? "Đã làm nổi bật lỗ của dòng đang xem."
+            : $"Đã làm nổi bật {count}/{holes.Length} lỗ. Một số cạnh không hiển thị được.");
+    }
+
+    private void PaintAll(HoleConcentricityForm form, AssemblyDocument document)
+    {
+        EnsureActive(document);
+        if (_result is null)
         {
             form.SetStatus("Chạy kiểm tra để hiển thị màu lỗ.");
             return;
         }
 
+        if (_allColorsShown)
+        {
+            form.SetStatus("Màu của báo cáo đang hiển thị.");
+            return;
+        }
+
         var statuses = new Dictionary<int, HoleMatchStatus>();
-        void Mark(InspectionHole hole, HoleMatchStatus value)
+        foreach (var row in _result.Rows)
         {
-            if (!statuses.TryGetValue(hole.Id, out var current) || ColorPriority(value) > ColorPriority(current))
-                statuses[hole.Id] = value;
+            Mark(row.First.Id, row.Status);
+            if (row.Second is not null)
+                Mark(row.Second.Id, row.Status);
+        }
+        foreach (var position in _result.Positions)
+            foreach (var hole in position.Holes)
+                Mark(hole.Id, position.Status);
+        if (statuses.Count == 0)
+        {
+            form.SetStatus("Không tìm thấy vị trí lỗ có thể hiển thị màu.");
+            return;
         }
 
-        if (focus is not null)
-        {
-            var status = focus.Status;
-            if (focus.PositionId is { } id
-                && _result.Positions.FirstOrDefault(position => position.Id == id) is { } position
-                && ColorPriority(position.Status) > ColorPriority(status))
-                status = position.Status;
-            Mark(focus.First, status);
-            if (focus.Second is not null)
-                Mark(focus.Second, status);
-        }
-        else
-        {
-            foreach (var row in _result.Rows)
-            {
-                Mark(row.First, row.Status);
-                if (row.Second is not null)
-                    Mark(row.Second, row.Status);
-            }
-            foreach (var position in _result.Positions)
-                foreach (var hole in position.Holes)
-                    Mark(hole, position.Status);
-        }
-
-        DeleteHighlights();
-        var failures = 0;
+        var elapsed = Stopwatch.StartNew();
+        var lastReport = 0L;
+        var revision = _revision;
         var painted = 0;
-        foreach (var group in _geometry.Holes.Where(item => statuses.ContainsKey(item.Hole.Id))
-            .GroupBy(item => statuses[item.Hole.Id]))
+        var completed = 0;
+        form.SetBusy(true);
+        try
         {
-            var set = document.CreateHighlightSet();
-            _highlights.Add(set);
-            var (r, g, b) = ColorFor(group.Key);
-            set.Color = _application.TransientObjects.CreateColor(r, g, b, 1);
-            foreach (var hole in group)
+            DeleteHighlights();
+            var owner = new InventorWindowOwner(_application.MainFrameHWND);
+            using var monitor = new OperationProgressForm("Tô màu báo cáo lỗ", owner);
+            monitor.Show(form);
+            var transient = _application.TransientObjects;
+            foreach (var group in statuses.GroupBy(item => item.Value))
+            {
+                var set = document.CreateHighlightSet();
+                _highlights.Add(set);
+                SetColor(set, group.Key, 0.65);
+                foreach (var batch in group.Select(item => _holesById[item.Key]).Chunk(HighlightBatchSize))
+                {
+                    monitor.CancellationToken.ThrowIfCancellationRequested();
+                    painted += AddBatch(set, transient, batch);
+                    completed += batch.Length;
+                    if (elapsed.ElapsedMilliseconds - lastReport >= 120)
+                    {
+                        monitor.Report(new OperationProgress(completed, statuses.Count, string.Empty, "Đang tô màu lỗ"));
+                        lastReport = elapsed.ElapsedMilliseconds;
+                        EnsureActive(document);
+                        if (revision != _revision)
+                            throw new InvalidOperationException("Assembly đã thay đổi. Hãy chạy kiểm tra lại.");
+                    }
+                }
+            }
+            monitor.MarkCompleted();
+            _allColorsShown = painted == statuses.Count;
+            form.SetStatus(painted == statuses.Count
+                ? $"Đã tô màu {painted} lỗ trên Assembly."
+                : $"Đã tô màu {painted}/{statuses.Count} lỗ. Một số cạnh không hiển thị được.");
+            Trace.TraceInformation($"Tô màu kiểm tra lỗ ({painted}/{statuses.Count}): {elapsed.ElapsedMilliseconds} ms.");
+        }
+        catch (OperationCanceledException)
+        {
+            DeleteHighlights();
+            if (!form.IsDisposed)
+                form.SetStatus("Đã dừng tô màu. Báo cáo vẫn có thể xem hoặc xuất.");
+        }
+        finally
+        {
+            if (!form.IsDisposed)
+                form.SetBusy(false);
+        }
+
+        void Mark(int id, HoleMatchStatus status)
+        {
+            if (!statuses.TryGetValue(id, out var previous) || ColorPriority(status) > ColorPriority(previous))
+                statuses[id] = status;
+        }
+    }
+
+    private static int AddBatch(HighlightSet set, TransientObjects transient, IReadOnlyList<HoleGeometry> holes)
+    {
+        try
+        {
+            var entities = transient.CreateObjectCollection(Type.Missing);
+            var available = 0;
+            foreach (var hole in holes)
+            {
+                if (hole.HighlightEntities.Count > 0)
+                    available++;
+                foreach (var entity in hole.HighlightEntities)
+                    entities.Add(entity);
+            }
+            if (available > 0)
+                set.AddMultipleItems(entities);
+            return available;
+        }
+        catch (COMException ex)
+        {
+            Trace.TraceWarning($"Inventor không tô được theo lô, thử từng cạnh: {ex.Message}");
+            var painted = 0;
+            foreach (var hole in holes)
             {
                 var highlighted = false;
                 foreach (var entity in hole.HighlightEntities)
@@ -251,28 +334,40 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
                         set.AddItem(entity);
                         highlighted = true;
                     }
-                    catch (COMException ex)
+                    catch (COMException edgeError)
                     {
-                        failures++;
-                        Trace.TraceWarning($"Không thể tô màu lỗ {hole.Hole.Id}: {ex.Message}");
+                        Trace.TraceWarning($"Không thể tô màu lỗ {hole.Hole.Id}: {edgeError.Message}");
                     }
                 }
                 if (highlighted)
                     painted++;
             }
+            return painted;
         }
+    }
 
-        if (statuses.Count == 0)
-            form.SetStatus("Không tìm thấy vị trí lỗ có thể hiển thị màu.");
-        else if (painted < statuses.Count || failures > 0)
-            form.SetStatus($"Đã tô màu {painted}/{statuses.Count} lỗ. Một số mặt hoặc cạnh không tô được trong Inventor.");
-        else
-            form.SetStatus(focus is null ? $"Đã tô màu {painted} lỗ trên Assembly." : "Đã làm nổi bật lỗ của dòng đang xem.");
+    private void SetColor(HighlightSet set, HoleMatchStatus status, double opacity)
+    {
+        var (r, g, b) = ColorFor(status);
+        set.Color = _application.TransientObjects.CreateColor(r, g, b, opacity);
     }
 
     private void DeleteHighlights()
     {
+        _allColorsShown = false;
         List<Exception> failures = [];
+        if (_focusHighlight is not null)
+        {
+            try
+            {
+                _focusHighlight.Delete();
+                _focusHighlight = null;
+            }
+            catch (COMException ex)
+            {
+                failures.Add(ex);
+            }
+        }
         for (var index = _highlights.Count - 1; index >= 0; index--)
         {
             try
@@ -288,11 +383,6 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
         if (failures.Count > 0)
             throw new InvalidOperationException("Inventor chưa xóa được toàn bộ màu kiểm tra. Hãy thử lại.", new AggregateException(failures));
     }
-
-    private static bool IsInspectionState(ModelState state) =>
-        string.Equals(state.Name, ModelStateName, StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsOwnedState(ModelState state) => state.AttributeSets.NameIsUsed[ModelStateOwner];
 
     private static int ColorPriority(HoleMatchStatus status) => status switch
     {
@@ -322,8 +412,7 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
     {
         EnsureActive(document);
         form.SetSelectionCount(GetSelectionCount(document));
-        var definition = document.ComponentDefinition;
-        form.SetModelStateAvailable(!definition.IsiAssemblyFactory && !definition.IsiAssemblyMember);
+        form.SetDesignViewAvailable(true);
     }
 
     private void EnsureActive(AssemblyDocument document)
@@ -385,7 +474,7 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
     private void OnDocumentActivated(_Document document, EventTimingEnum timing, NameValueMap context, out HandlingCodeEnum handlingCode)
     {
         handlingCode = HandlingCodeEnum.kEventNotHandled;
-        if (timing == EventTimingEnum.kAfter && !_changingModelState && _document is not null)
+        if (timing == EventTimingEnum.kAfter && _document is not null)
             RunLifecycleAction(() =>
             {
                 if (!SameDocument(document, _document))
@@ -409,7 +498,7 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
         NameValueMap context, out HandlingCodeEnum handlingCode)
     {
         handlingCode = HandlingCodeEnum.kEventNotHandled;
-        if (timing == EventTimingEnum.kAfter && !_changingModelState && _document is not null)
+        if (timing == EventTimingEnum.kAfter && _document is not null)
             RunLifecycleAction(() =>
             {
                 if (SameDocument(document, _document))
@@ -421,7 +510,7 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
         out HandlingCodeEnum handlingCode)
     {
         handlingCode = HandlingCodeEnum.kEventNotHandled;
-        if (timing == EventTimingEnum.kAfter && !_changingModelState)
+        if (timing == EventTimingEnum.kAfter && !_changingDesignView && reasons != CommandTypesEnum.kViewRepSmudgeCmdType)
             RunLifecycleAction(() => InvalidateResults("Assembly đã thay đổi. Hãy chạy kiểm tra lại."));
     }
 
@@ -432,6 +521,8 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
         {
             _geometry = null;
             _result = null;
+            _holesById = new Dictionary<int, HoleGeometry>();
+            _positionsById = new Dictionary<int, BoltPosition>();
             _form?.ClearResult();
             _form?.SetStatus(message);
         }
@@ -442,13 +533,14 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
     {
         RunLifecycleAction(() => InvalidateResults("Đã đóng phiên kiểm tra Assembly."));
         _highlights.Clear();
+        _focusHighlight = null;
         if (_documentEvents is not null)
         {
             RunLifecycleAction(() => _documentEvents.OnChange -= OnAssemblyChanged);
             _documentEvents = null;
         }
         _document = null;
-        _lastScan = null;
+        _lastOptions = null;
         var form = _form;
         _form = null;
         if (form is { IsDisposed: false })
@@ -465,6 +557,24 @@ internal sealed class HoleConcentricityCommand(InventorApplication application) 
         {
             Trace.TraceError($"{Caption}: {ex}");
             _form?.SetStatus($"Kiểm tra lỗ: {ex.Message}");
+        }
+    }
+
+    private sealed class InspectionMonitor(OperationProgressForm progress, Func<bool> isCurrent) : IOperationMonitor
+    {
+        public CancellationToken CancellationToken { get; } = progress.CancellationToken;
+
+        public void Report(OperationProgress update)
+        {
+            EnsureCurrent();
+            progress.Report(update);
+            EnsureCurrent();
+        }
+
+        private void EnsureCurrent()
+        {
+            if (!isCurrent())
+                throw new InvalidOperationException("Assembly đã thay đổi trong lúc quét. Hãy chạy kiểm tra lại.");
         }
     }
 

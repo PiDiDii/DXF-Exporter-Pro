@@ -16,8 +16,8 @@ Examples/   Công cụ C# đổi Part Number/Browser Name và các rule iLogic c
 
 ## Chức năng
 
-- Ribbon Assembly được chia thành hai panel: “Tiền xử lý” (Convert STEP, Sửa Iproperty, Kiểm tra đồng tâm lỗ, Đổi hệ số K) và “Xử lý” (Xuất DXF, Xuất BOM, Xuất STEP). Ribbon Part chỉ giữ panel “Xử lý”.
-- Đã bỏ lệnh Đổi Part Number/Browser Name riêng. “Sửa Iproperty” và “Kiểm tra đồng tâm lỗ” được tích hợp trực tiếp trong DLL C#, không chạy rule iLogic ngoài.
+- Ribbon Assembly có bốn nhóm “Tiền xử lý”, “Kiểm tra lỗ”, “Xử lý” và “Thông tin”. Ribbon Part có “Xử lý” và “Thông tin”. Cả hai hiển thị phiên bản DLL trong nhóm “Thông tin”.
+- “Sửa Iproperty” và “Kiểm tra lỗ và bu lông” chạy trực tiếp trong DLL C#. Đã bỏ lệnh Đổi Part Number/Browser Name riêng.
 - “Đổi hệ số K” vẫn là rule iLogic được đóng gói riêng vì không thuộc hai chức năng C# đã tích hợp.
 - Convert STEP sang Sheet Metal, xác định độ dày, tùy chọn gán A-Side vào mặt trong, tạo Flat Pattern; có lọc tên, hai chế độ Thickness, bỏ qua Flat Pattern sẵn có, tolerance, log và hủy tiến trình.
 - Xuất DXF từ Flat Pattern cho part Sheet Metal hợp lệ; cửa sổ lọc liệt kê chi tiết theo bảng BOM, lọc kết hợp vật liệu + độ dày theo thời gian thực và cho phép chọn từng part. Khối thông tin gồm Độ dày, Số lượng, Vật liệu và Part Number được chèn thành một MTEXT; khi bật tùy chọn tâm, Part Number thuần được chèn trên layer `TEXT_MARK` bằng text style `Text_Mark_CNC`. Các MTEXT/TEXT được tạo có subclass marker DXF tương ứng; entity và symbol-table record được cấp handle, table owner/count và tên layer/style được chuẩn hóa, `$HANDSEED` được cập nhật trước khi ghi file. Có thể ghép thành file theo mẫu `<Tên Assembly/Part>_<Vật liệu>_<Độ dày>_Merged.dxf`, đồng thời mặc định vẫn tạo DXF lẻ; nếu file gộp chứa nhiều vật liệu hoặc độ dày khác nhau, phần tương ứng ghi `Mixed`. Tùy chọn xóa DXF lẻ sau khi ghép sẽ tránh tạo file lẻ và thư mục chứa chúng. Bố cục kết hợp sắp theo vật liệu A–Z, độ dày số học rồi số lượng tăng dần; mỗi hàng mới bắt đầu theo nhóm vật liệu + độ dày. Nhãn vật liệu/độ dày cách chi tiết đầu hàng 700 mm, cỡ chữ 35 và cách dòng 100 mm; Part Number thuần bên dưới part cách 300 mm. DXF được xuất theo phiên bản 2010 để hỗ trợ MTEXT và tăng khả năng tương thích với CAD ([DataIO Autodesk Inventor 2027](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/WriteFlatPatternAsDXF_Sample.htm)). Xung đột thuộc tính layer khi ghép được gộp thành một cảnh báo tóm tắt. Tùy chọn TEXT và thông tin DXF nằm ngay cửa sổ Xuất DXF; nút Cài đặt mở phần Layer/đường chấn. Màu ACI từng layer được giữ trong file gộp; khi trùng tên layer, định nghĩa gặp trước được giữ. Các cài đặt DXF nhớ lựa chọn gần nhất.
@@ -35,8 +35,20 @@ Trong **Sửa iProperty**, tiêu đề bảng, danh sách **Cột hiển thị**
 
 Khi xuất DXF, bảng lọc ban đầu chỉ đọc thông tin cần để chọn chi tiết và đếm số lượng. Sau khi bấm **Xuất DXF chi tiết đã chọn**, chương trình đọc kích thước Flat Pattern một lần cho mỗi chi tiết đang hiển thị và được tích. Bước kiểm tra và bước xuất dùng chung danh sách này.
 
+## Kiểm tra lỗ và bu lông
+
+Trong Assembly, mở **DXF Exporter → Kiểm tra lỗ → Kiểm tra lỗ và bu lông**.
+
+1. Chọn phạm vi kiểm tra. Ba ngưỡng có thể chỉnh được. Mặc định, độ lệch ngang đến 0,05 mm là đạt, trên 0,05 đến 3 mm là lệch. Hai lỗ lệch ngang trên 3 mm hoặc cách nhau trên 30 mm dọc trục sẽ không được ghép.
+2. Nếu chỉ cần một cặp kích thước, bật **Chỉ cặp lỗ theo đường kính** và nhập ØA, ØB theo mm. Hai đường kính có thể đổi chỗ cho nhau, mỗi giá trị cho phép sai lệch ±0,01 mm.
+3. Bấm **Chạy kiểm tra**. Mỗi cặp chỉ xuất hiện một lần. Ba tấm chung trục có hai cặp liền kề nhưng chỉ tính một vị trí bu lông. Khi lọc theo đường kính, cả hai cặp phải thỏa bộ lọc để tính chung ba tấm.
+4. Xem **Tổng hợp**, **Chi tiết lỗ**, **Cảnh báo** hoặc **Xuất CSV**. Chọn một dòng và bấm **Tìm lỗ trên mô hình** để làm nổi bật riêng vị trí đó. Bấm **Hiện màu** khi cần tô toàn bộ kết quả.
+
+**Tạo / mở Design View** dùng khung nhìn riêng `KiemTraLo` trong Assembly. Lưu tệp `.iam` để giữ khung nhìn. Màu kiểm tra chỉ hiển thị tạm thời và có thể xóa bằng **Xóa màu kiểm tra** trên Ribbon ngay cả khi đã đóng báo cáo. Lệnh không tạo Model State.
+
 ## Trạng thái kiểm thử
 
+- Bản 1.0.34 ghép chức năng kiểm tra lỗ của 1.0.32 vào 1.0.33. Build Release của add-in và Preview, kiểm thử tự động ghép lỗ, iProperty, DXF, BOM và kiểm tra cấu trúc MSI đều đạt. Chưa cài đặt MSI hoặc chạy bản 1.0.34 trong Inventor.
 - Build add-in và UI Preview thành công, 0 cảnh báo/0 lỗi; bộ validation DXF/BOM đã chạy qua, gồm subclass marker MTEXT/TEXT, handle/owner/count/unique-name của bảng DXF, MTEXT bốn thông tin, text style `Text_Mark_CNC`, lọc kết hợp vật liệu/độ dày, nhãn đầu hàng 700/35/100 và ghi màu layer.
 - MSI đóng gói quy tắc iLogic đổi hệ số K. Quá trình biên dịch C# không kiểm tra nội dung quy tắc này.
 - Bản 1.0.33 đã được thử qua phiên tự động hóa Inventor 2027 với hai loại chi tiết tấm trong một cụm lắp ráp. Thử nghiệm đã kiểm tra Custom iProperties, xuất riêng chi tiết được chọn và xuất BOM đủ hai dòng. Xem [phạm vi kiểm thử](./Skill/references/API_VERIFICATION.md#bulk-iproperties-and-selected-dxf-export-version-1033). Cần thử lại từ Ribbon sau khi cài MSI, kiểm tra lưu và mở lại tài liệu, cùng quy trình Convert STEP.

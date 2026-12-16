@@ -102,16 +102,16 @@ internal sealed class PreviewDashboardForm : Form
             Sample(1, "Tấm đế:1", 0, 0),
             Sample(2, "Tấm đỡ:1", 0.02, 4),
             Sample(3, "Tấm đế:1", 45, 0),
-            Sample(4, "Tấm đỡ:1", 45.6, 4),
+            Sample(4, "Tấm đỡ:1", 45.6, 4, 10.5),
             Sample(5, "Tấm đế:1", 90, 0),
             Sample(6, "Tấm đỡ:1", 90.01, 4),
             Sample(7, "Tấm ép:1", 90.03, 8),
             Sample(8, "Tấm đế:1", 135, 0)
         ];
         form.SetSelectionCount(3);
-        form.SetModelStateAvailable(true);
+        form.SetDesignViewAvailable(true);
         form.InspectionRequested += (_, options) => ShowSampleResult(options);
-        form.ModelStateRequested += () => form.SetStatus("Xem trước Model State KiemTraLo.");
+        form.DesignViewRequested += () => form.SetStatus("Xem trước Design View kiểm tra lỗ.");
         form.ShowColorsRequested += () => form.SetStatus("Trong Inventor, màu hiện trên lỗ tương ứng.");
         form.ClearColorsRequested += () => form.SetStatus("Đã xóa màu kiểm tra trong bản xem trước.");
         form.FocusRequested += row => form.SetStatus($"Vị trí mẫu trên {row.First.PlateName}.");
@@ -122,8 +122,8 @@ internal sealed class PreviewDashboardForm : Form
             form.ShowResult(HoleMatcher.Inspect(sampleHoles, options),
                 ["Dữ liệu minh họa. Bản xem trước không kết nối Inventor."], options);
 
-        static InspectionHole Sample(int id, string plate, double x, double z) =>
-            new(id, plate, plate, new HolePoint(x, 0, z), new HolePoint(0, 0, 1), 8.5);
+        static InspectionHole Sample(int id, string plate, double x, double z, double diameter = 8.5) =>
+            new(id, plate, plate, new HolePoint(x, 0, z), new HolePoint(0, 0, 1), diameter);
     }
 
     private void ShowProgressPreview()
