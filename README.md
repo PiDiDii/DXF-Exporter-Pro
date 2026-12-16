@@ -27,12 +27,20 @@ Examples/   Công cụ C# đổi Part Number/Browser Name và các rule iLogic c
 - Convert STEP có tùy chọn ghi log (mặc định bật) và hỏi có mở thư mục log sau khi ghi thành công; Ribbon được kiểm tra và khôi phục tab còn thiếu sau khi chạy lệnh.
 - DXF được hậu xử lý và xác thực trước khi thay file đích. Báo cáo xuất ghi nhận kết quả và lỗi.
 
+## Sửa iProperty và chọn chi tiết xuất DXF
+
+Trong **Sửa iProperty**, tiêu đề bảng, danh sách **Cột hiển thị** và ô **Cột** của **Tìm & thay thế** dùng cùng tên tiếng Anh. Mở **Cột hiển thị** để chọn thuộc tính đã có trong cụm lắp ráp hoặc các tài liệu con. Thuộc tính do người dùng định nghĩa có hậu tố `(Custom)` để phân biệt với thuộc tính chuẩn cùng tên. Hai cột **Material** và **Thickness (mm)** chỉ dùng để xem.
+
+Để tạo thuộc tính, bấm **Thêm cột tùy chỉnh**, nhập tên, điền giá trị vào bảng rồi chọn các hàng cần ghi. Bấm **Áp dụng thay đổi** để ghi vào tài liệu Inventor. Ô trống không tạo thuộc tính mới. Giá trị mới được tạo dưới dạng văn bản để giữ các số 0 đầu mã. Khi sửa thuộc tính đã có, chương trình giữ kiểu dữ liệu của từng tài liệu. Đánh dấu **Lưu file sau khi áp dụng** nếu cần lưu xuống đĩa.
+
+Khi xuất DXF, bảng lọc ban đầu chỉ đọc thông tin cần để chọn chi tiết và đếm số lượng. Sau khi bấm **Xuất DXF chi tiết đã chọn**, chương trình đọc kích thước Flat Pattern một lần cho mỗi chi tiết đang hiển thị và được tích. Bước kiểm tra và bước xuất dùng chung danh sách này.
+
 ## Trạng thái kiểm thử
 
 - Build add-in và UI Preview thành công, 0 cảnh báo/0 lỗi; bộ validation DXF/BOM đã chạy qua, gồm subclass marker MTEXT/TEXT, handle/owner/count/unique-name của bảng DXF, MTEXT bốn thông tin, text style `Text_Mark_CNC`, lọc kết hợp vật liệu/độ dày, nhãn đầu hàng 700/35/100 và ghi màu layer.
-- Hai rule iLogic mới được đóng gói trong MSI; build C# không biên dịch nội dung rule. Chưa chạy các lệnh trong Inventor 2027.
-- Người dùng xác nhận phiên bản trước đã được nạp và chạy thử thành công trong Inventor 2027. Nhóm thay đổi DXF/BOM/Convert STEP hiện tại vẫn cần kiểm tra thủ công trên Inventor 2027.
-- MSI `1.0.14` của mã nguồn hiện tại đã được tạo thành công. WiX cấu hình không nâng cấp cùng phiên bản; ICE91 được suppress có chủ đích cho gói cài per-user. Hai rule iLogic cũ cho đồng tâm lỗ và iProperty đã được loại khỏi payload; chức năng tương ứng chạy trực tiếp trong DLL C#. Chưa thực hiện cài/nâng cấp/gỡ MSI trên máy thử sạch trong lần xác minh này.
+- MSI đóng gói quy tắc iLogic đổi hệ số K. Quá trình biên dịch C# không kiểm tra nội dung quy tắc này.
+- Bản 1.0.33 đã được thử qua phiên tự động hóa Inventor 2027 với hai loại chi tiết tấm trong một cụm lắp ráp. Thử nghiệm đã kiểm tra Custom iProperties, xuất riêng chi tiết được chọn và xuất BOM đủ hai dòng. Xem [phạm vi kiểm thử](./Skill/references/API_VERIFICATION.md#bulk-iproperties-and-selected-dxf-export-version-1033). Cần thử lại từ Ribbon sau khi cài MSI, kiểm tra lưu và mở lại tài liệu, cùng quy trình Convert STEP.
+- WiX không cho phép nâng cấp cùng phiên bản. Dự án chủ động tắt cảnh báo ICE91 vì gói MSI chỉ cài cho người dùng hiện tại. Cần kiểm tra cài mới, nâng cấp, sửa và gỡ trên máy thử sạch.
 - Cài đặt JSON đã qua kiểm tra tự động; cần xác nhận thêm việc đọc/ghi cấu hình khi nạp add-in trong Inventor sau thay đổi này.
 - Việc chọn part theo Selection Set hiện hành và tự cập nhật metadata khi người dùng lưu part chưa được triển khai.
 
@@ -67,17 +75,39 @@ Nếu Inventor được cài ở đường dẫn khác:
 .\build-installer.ps1 -InventorBinPath "D:\Apps\Autodesk\Inventor 2027\Bin"
 ```
 
-Script build add-in, gom dependency và tạo MSI per-user tại `dist\InventorDxfExporter-Setup.msi`. Trình cài đặt cho phép chọn thư mục chứa DLL, có Install/Repair/Remove và cài kèm hướng dẫn nhanh của PiDiDii; manifest vẫn được đặt vào thư mục Addins chuẩn để Inventor tự nạp add-in. Các file trung gian được tạo trong thư mục tạm và tự dọn sau khi build. Phiên bản được khai báo tại `InventorDxfExporter.csproj` (hiện tại `1.0.26`); tăng giá trị này cho mỗi changeset cần đóng gói. Script tự đọc version đó và truyền cùng giá trị vào DLL lẫn MSI. Version phải cao hơn bản đang cài để Windows Installer nâng cấp thay vì giữ hoặc cài song song. Có thể truyền `-ProductVersion` để override một lần; khi đó DLL và MSI đều dùng giá trị override. Nếu MSI đích đang bị khóa, script giữ nguyên file đó và tạo MSI mới với version cùng hậu tố riêng; dùng đường dẫn được in ở cuối log để cài. Script xác nhận rule iLogic đổi hệ số K vẫn được đưa vào payload; hai rule cũ được loại khỏi payload. Đóng hẳn Inventor trước khi cài, sau khi cài xong mở lại để add-in được nạp từ DLL mới. Cài MSI bằng cách mở file hoặc chạy:
+Script đóng gói add-in và các thư viện cần thiết tại `dist\InventorDxfExporter-Setup.msi`, kiểm tra quy tắc iLogic đổi hệ số K và tự dọn tệp trung gian. Nếu tệp đích bị khóa, script lưu gói mới với số phiên bản và hậu tố riêng. Dùng đường dẫn in ở cuối nhật ký.
+
+Tăng `ProductVersion` trong `InventorDxfExporter.csproj` một lần cho mỗi đợt thay đổi. Script dùng cùng phiên bản cho DLL và MSI. Tham số `-ProductVersion` chỉ thay đổi phiên bản của lần đóng gói đó.
+
+### Cài đặt, gỡ cài đặt và sửa
+
+Đóng Inventor rồi mở tệp MSI bằng cách nhấp đúp hoặc chạy lệnh sau.
 
 ```powershell
 msiexec.exe /i .\dist\InventorDxfExporter-Setup.msi
 ```
 
-Không cần cài add-in bằng cách chép thư mục hoặc nạp thủ công `.addin`; manifest được MSI cài cùng add-in. Đóng Inventor trước khi cài/cập nhật để tránh DLL đang dùng bị khóa. Có thể gỡ bằng **Installed apps** trong Windows hoặc lối tắt **Uninstall Inventor DXF Exporter Pro** trong Start Menu; lối tắt gọi Windows Installer để gỡ đúng phiên bản sản phẩm. Việc gỡ bỏ add-in không xóa cấu hình người dùng trong `%APPDATA%\Inventor_DXF_Exporter`.
+Màn hình đầu tiên hiển thị **Phiên bản**, **Ngày đóng gói** (`dd/MM/yyyy`) và **Tác giả** (PiDiDii). Ba nút luôn hiển thị. Trình cài đặt chỉ bật những thao tác phù hợp với phiên bản đã cài cho tài khoản Windows hiện tại.
+
+| Nút | Cách dùng |
+| --- | --- |
+| **Cài đặt** | Mở gói mới để cài lần đầu hoặc nâng cấp từ phiên bản thấp hơn. Chọn thư mục chứa DLL rồi làm theo hướng dẫn. |
+| **Gỡ cài đặt** | Mở lại đúng gói MSI đã cài để gỡ add-in. Cấu hình trong `%APPDATA%\Inventor_DXF_Exporter` được giữ lại. |
+| **Sửa** | Mở lại đúng gói MSI đã cài để khôi phục các tệp bị thiếu. |
+
+MSI tự đặt tệp `.addin` vào thư mục Addins của Inventor. Sau khi cài hoặc sửa, mở lại Inventor và kiểm tra phiên bản tại **DXF Exporter → Thông tin** trên Ribbon.
+
+Trong trình đơn Bắt đầu của Windows, chọn **Inventor DXF Exporter Pro - Hướng dẫn** để mở [hướng dẫn nhanh](./Installer/Guide.txt) hoặc **Gỡ cài đặt Inventor DXF Exporter Pro** để gỡ add-in. Bạn cũng có thể gỡ từ danh sách ứng dụng đã cài đặt của Windows.
 
 Manifest dùng `<LoadAutomatically>1</LoadAutomatically>` và `<LoadBehavior>1</LoadBehavior>` để tự nạp add-in khi mở tài liệu. `LoadBehavior=10` nghĩa là chỉ nạp theo yêu cầu trong Add-In Manager/API.
 
 ## Kiểm tra tự động
+
+Sau khi đóng gói, kiểm tra thông tin tệp, phiên bản DLL, ba nút và các thông báo trong MSI. Lệnh này chỉ đọc bộ cài.
+
+```powershell
+.\Tests\InstallerValidation.ps1
+```
 
 Chạy kiểm tra DXF, TEXT, bend marks, lưu/đọc cài đặt JSON và BOM:
 
@@ -107,4 +137,6 @@ Chạy `.\Preview-Settings.ps1` để xem form mà không cần mở Inventor. D
 
 ## Xuất BOM
 
-Chọn file `.xlsx` mẫu, thư mục lưu và ánh xạ cột/dòng. Mặc định ghi worksheet đầu tiên từ dòng 11: STT (A), Tên chi tiết (C), Hình ảnh (D), Kích thước (E), Vật liệu (K), Số lượng (M). Có thể nhập riêng địa chỉ ô tiêu đề để ghi Tên dự án và Ngày; để trống nếu không dùng. Mỗi lần xuất tạo file BOM mới; file mẫu, worksheet khác và các ô không ánh xạ được giữ nguyên. Tiến trình được cập nhật khi thu thập chi tiết, chuẩn bị từng hàng và ghi workbook; thao tác lưu workbook của ClosedXML là đồng bộ.
+Chọn file `.xlsx` mẫu, thư mục lưu và ánh xạ cột/dòng. Mặc định chương trình ghi vào worksheet đầu tiên từ dòng 11 với STT (A), Tên chi tiết (C), Hình ảnh (D), Kích thước (E), Vật liệu (K), Số lượng (M). Có thể nhập riêng địa chỉ ô tiêu đề để ghi Tên dự án và Ngày hoặc để trống nếu không dùng.
+
+Tên tệp có dạng `BOM_<tên tài liệu>_dd-MM-yy.xlsx`. Ví dụ, khi xuất từ `LV5.2.iam` ngày 16/12/26, chương trình tạo `BOM_LV5.2_16-12-26.xlsx`. Dấu gạch ngang thay cho dấu gạch chéo trong tên tệp Windows. Nếu tệp đã tồn tại, chương trình hỏi trước khi ghi đè. Tệp mẫu, worksheet khác và các ô không ánh xạ được giữ nguyên. Tiến trình được cập nhật khi thu thập chi tiết, chuẩn bị từng hàng và ghi workbook. Thao tác lưu workbook của ClosedXML là đồng bộ.

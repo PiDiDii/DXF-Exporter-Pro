@@ -1,0 +1,62 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <UI>
+      <TextStyle Id="PackageValue" FaceName="Segoe UI" Size="11" Bold="yes" Red="20" Green="75" Blue="116" />
+      <Dialog Id="SetupDlg" Width="370" Height="270" Title="!(loc.SetupTitle)">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
+                 Text="WixUI_Bmp_Banner" TabSkip="yes" Disabled="yes" />
+        <Control Id="Title" Type="Text" X="17" Y="4" Width="295" Height="21"
+                 Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Bigger}[ProductName]" />
+        <Control Id="Subtitle" Type="Text" X="18" Y="25" Width="295" Height="15"
+                 Transparent="yes" Text="Tiện ích cho Autodesk Inventor 2027" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+
+        <Control Id="VersionLabel" Type="Text" X="18" Y="54" Width="106" Height="14" Text="Phiên bản" />
+        <Control Id="Version" Type="Text" X="18" Y="69" Width="106" Height="20" Text="{\PackageValue}[ProductVersion]" />
+        <Control Id="DateLabel" Type="Text" X="130" Y="54" Width="120" Height="14" Text="Ngày đóng gói" />
+        <Control Id="Date" Type="Text" X="130" Y="69" Width="120" Height="20" Text="{\PackageValue}[PackageDate]" />
+        <Control Id="AuthorLabel" Type="Text" X="252" Y="54" Width="106" Height="14" Text="Tác giả" />
+        <Control Id="Author" Type="Text" X="252" Y="69" Width="106" Height="20" Text="{\PackageValue}[Manufacturer]" />
+        <Control Id="DetailsLine" Type="Line" X="18" Y="96" Width="334" Height="0" />
+
+        <Control Id="Install" Type="PushButton" X="18" Y="110" Width="98" Height="28"
+                 Text="!(loc.VerifyReadyDlgInstall)" DefaultCondition="NOT Installed" DisableCondition="Installed">
+          <Publish Event="NewDialog" Value="InstallDirDlg" Condition="NOT Installed" />
+        </Control>
+        <Control Id="InstallHint" Type="Text" X="130" Y="117" Width="225" Height="20"
+                 Hidden="yes" ShowCondition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"
+                 Text="Chọn thư mục và cài tiện ích cho tài khoản này." />
+        <Control Id="UpgradeHint" Type="Text" X="130" Y="117" Width="225" Height="20"
+                 Hidden="yes" ShowCondition="NOT Installed AND WIX_UPGRADE_DETECTED"
+                 Text="Nâng cấp tiện ích lên phiên bản [ProductVersion]." />
+        <Control Id="InstalledHint" Type="Text" X="130" Y="117" Width="225" Height="20"
+                 Hidden="yes" ShowCondition="Installed" Text="Phiên bản [ProductVersion] đã được cài đặt." />
+
+        <Control Id="Remove" Type="PushButton" X="18" Y="151" Width="98" Height="28"
+                 Text="!(loc.VerifyReadyDlgRemove)" DisableCondition="NOT Installed">
+          <Publish Property="WixUI_InstallMode" Value="Remove" Condition="Installed" Order="1" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Condition="Installed" Order="2" />
+        </Control>
+        <Control Id="RemoveHint" Type="Text" X="130" Y="158" Width="225" Height="20"
+                 Text="Gỡ tiện ích và giữ lại thiết lập cá nhân." />
+
+        <Control Id="Repair" Type="PushButton" X="18" Y="192" Width="98" Height="28"
+                 Text="!(loc.VerifyReadyDlgRepair)" DefaultCondition="Installed" DisableCondition="NOT Installed">
+          <Publish Property="WixUI_InstallMode" Value="Repair" Condition="Installed" Order="1" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg" Condition="Installed" Order="2" />
+        </Control>
+        <Control Id="RepairHint" Type="Text" X="130" Y="199" Width="225" Height="20"
+                 Text="Khôi phục các tệp bị thiếu trong bản đã cài." />
+
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Reminder" Type="Text" X="18" Y="244" Width="346" Height="18"
+                 Text="{\WixUI_Font_Title}Hãy lưu tài liệu và đóng Inventor trước khi tiếp tục." />
+        <!-- Route Esc and the title-bar close button through the standard confirmation. -->
+        <Control Id="Cancel" Type="PushButton" X="0" Y="0" Width="1" Height="1" Cancel="yes"
+                 Hidden="yes" TabSkip="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+    </UI>
+  </Fragment>
+</Wix>

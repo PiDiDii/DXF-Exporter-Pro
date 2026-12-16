@@ -25,8 +25,12 @@ Dùng checklist này để quyết định MSI có đủ điều kiện phát h�
 
 Thực hiện trên máy thử hoặc tài khoản Windows sạch có Inventor 2027.
 
-- [ ] Cài MSI bằng Windows Installer; cài đặt hoàn tất thành công, không cần quyền quản trị ngoài dự kiến.
-- [ ] Xác nhận manifest và payload được cài vào thư mục Add-ins per-user của Inventor 2027.
+- [ ] Mở MSI và đối chiếu **Phiên bản** với `ProductVersion`, **Ngày đóng gói** (`dd/MM/yyyy`) với ngày tạo gói và **Tác giả** với PiDiDii.
+- [ ] Kiểm tra ba nút **Cài đặt**, **Gỡ cài đặt**, **Sửa** trên cùng một màn hình. Khi chưa cài, chỉ **Cài đặt** được bật.
+- [ ] Kiểm tra tiếng Việt có dấu ở các bước chọn thư mục, xác nhận, hiển thị tiến trình, hủy, báo lỗi và hoàn tất. Kiểm tra chữ không bị cắt ở mức thu phóng 100% và 150%.
+- [ ] Chọn **Cài đặt** và xác nhận cài đặt thành công, không cần quyền quản trị ngoài dự kiến.
+- [ ] Kiểm tra tệp `.addin` trong thư mục Addins của Inventor 2027 cho người dùng hiện tại và các DLL trong thư mục đã chọn.
+- [ ] Mở **Inventor DXF Exporter Pro - Hướng dẫn** từ trình đơn Bắt đầu và kiểm tra nội dung tiếng Việt có dấu.
 - [ ] Mở Inventor 2027; add-in xuất hiện trong Add-In Manager và nạp được.
 - [ ] Khởi động lại Inventor và xác nhận add-in nạp tự động, Ribbon hiển thị đúng trong môi trường Assembly và Part.
 - [ ] Xác nhận mục phiên bản trên Ribbon trùng với phiên bản MSI/DLL vừa cài.
@@ -51,9 +55,15 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 - [ ] Thử bộ lọc tên và các chế độ Thickness/tolerance được hỗ trợ.
 - [ ] Thử hủy giữa chừng; xác nhận thao tác dừng có kiểm soát và báo cáo nêu rõ kết quả.
 
+### Sửa iProperty
+
+- [ ] So sánh tiêu đề trong bảng, danh sách **Cột hiển thị** và mục **Tìm & thay thế**. Thử một Custom iProperty trùng tên với Part Number.
+- [ ] Tạo cột tùy chỉnh, thử tìm và thay thế, kiểm tra Inventor trước và sau khi áp dụng. Chỉ hàng được chọn có giá trị mới được tạo thuộc tính.
+- [ ] Sửa thuộc tính dạng số, ngày, đúng/sai và văn bản. Kiểm tra kiểu sau khi lưu và mở lại. Thử dữ liệu sai kiểu và chỉnh sửa đồng thời trong Inventor.
+
 ### Xuất DXF
 
-- [ ] Chạy preflight/preview; xác nhận danh sách part và thông tin cảnh báo hợp lý. Thử Cancel để chắc chắn chưa xuất file ngoài dự kiến.
+- [ ] Hủy trong bộ lọc trước khi thu thập kích thước. Thử lại, bấm **Xuất DXF chi tiết đã chọn** và xác nhận chỉ thu thập một lần cho các hàng được tích đang hiển thị. Kiểm tra cảnh báo trước khi xuất.
 - [ ] Trong bảng lọc rộng, chọn vật liệu hoặc độ dày và xác nhận droplist còn lại chỉ hiện lựa chọn có tồn tại trong dữ liệu (ví dụ ZAM chỉ hiện độ dày dùng ZAM); danh sách part cập nhật tức thời. Thử chọn tất cả/bỏ chọn và chọn/bỏ chọn từng chi tiết.
 - [ ] Xuất DXF cho part có Flat Pattern; mở DXF và kiểm tra hình dạng, đơn vị/kích thước, layer, bend marks và TEXT theo cấu hình.
 - [ ] Mở DXF xuất (đặc biệt file gộp) bằng ZWCAD 2026; xác nhận file đọc được, hình học/MTEXT/TEXT hiển thị đúng và ghi nhận phiên bản DXF trong header là AC1024 (AutoCAD 2010). Nếu lỗi, giữ lại file DXF mẫu và log để phân tích.
@@ -76,20 +86,23 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 
 - [ ] Xuất BOM từ assembly/part mẫu; xác nhận số lượng, tên, kích thước, độ dày/vật liệu và ánh xạ vào đúng ô.
 - [ ] Mở workbook kết quả; xác nhận sheet khác, định dạng và các ô không ánh xạ trong template được giữ nguyên.
-- [ ] Thử xuất nhiều lần; xác nhận mỗi lần tạo kết quả đúng, không ghi đè template.
+- [ ] Xác nhận tên `BOM_<tên tài liệu>_dd-MM-yy.xlsx`. Thử xuất lại trong ngày, từ chối rồi đồng ý ghi đè, thử tệp đích bị khóa và tệp đích trùng mẫu.
 - [ ] Xác nhận Xuất DXF không cập nhật Description/Thickness và không lưu part nguồn.
 - [ ] Bỏ chọn các layer DXF, đặc biệt `IV_TOOL_CENTER`; xác nhận entity và tên layer đều không còn trong DXF đầu ra khi mở bằng CAD.
-- [ ] Trong Assembly, chạy lệnh **Kiểm tra đồng tâm lỗ** và **Sửa Iproperty**; xác nhận mỗi rule iLogic mở đúng, xử lý dữ liệu và đóng/bỏ qua an toàn.
+- [ ] Trong Assembly, chạy lệnh **Kiểm tra đồng tâm lỗ** và **Sửa iProperty** từ Ribbon. Xác nhận cửa sổ mở đúng, xử lý dữ liệu và đóng an toàn.
 - [ ] Thử BOM sau DXF nếu bật; xác nhận BOM phản ánh trạng thái sau thao tác DXF.
 
-## 5. Nâng cấp và gỡ cài đặt
+## 5. Nâng cấp, sửa và gỡ cài đặt
 
 - [ ] Cài MSI vào thư mục mặc định và một thư mục tùy chọn; xác nhận manifest trỏ đúng đến DLL trong thư mục đã chọn.
-- [ ] Mở lại MSI đã cài; xác nhận có thể chạy Repair và Remove, sau đó gỡ sạch payload, manifest và lối tắt.
-- [ ] Cài một MSI phiên bản thấp hơn, sau đó cài MSI bản mới với `ProductVersion` cao hơn; xác nhận nâng cấp hoàn tất và add-in vẫn nạp.
+- [ ] Mở lại đúng MSI đã cài. Kiểm tra **Cài đặt** bị vô hiệu hóa, **Gỡ cài đặt** và **Sửa** được bật.
+- [ ] Tạm di chuyển `Guide.txt` khỏi thư mục cài đặt trên máy thử. Chọn **Sửa** và xác nhận tệp được khôi phục đúng chỗ.
+- [ ] Chọn **Gỡ cài đặt**, hủy trước khi thực hiện và kiểm tra add-in còn nguyên. Thử lại và xác nhận gỡ thành công.
+- [ ] Cài phiên bản cũ rồi mở MSI có `ProductVersion` cao hơn. Chọn **Cài đặt** và xác nhận chỉ còn bản mới, add-in vẫn nạp được.
+- [ ] Mở lại gói cũ sau khi nâng cấp và kiểm tra thông báo tiếng Việt ngăn hạ phiên bản.
 - [ ] Kiểm tra dependency/manifest sau nâng cấp là phiên bản mới; không còn file payload cũ gây lỗi.
 - [ ] Xác nhận cấu hình người dùng sau nâng cấp theo chính sách mong muốn; ghi lại nếu cấu hình được giữ hoặc cần thiết lập lại.
-- [ ] Gỡ add-in qua **Installed apps** và thử lối tắt **Uninstall Inventor DXF Exporter Pro** trong Start Menu; xác nhận cả hai luồng gỡ thành công.
+- [ ] Thử gỡ qua danh sách ứng dụng đã cài đặt của Windows và qua lối tắt **Gỡ cài đặt Inventor DXF Exporter Pro** trong trình đơn Bắt đầu. Cài lại giữa hai lần thử.
 - [ ] Xác nhận payload/manifest và lối tắt Start Menu được gỡ, Inventor không còn nạp add-in, còn cấu hình người dùng trong `%APPDATA%\Inventor_DXF_Exporter` được giữ nguyên.
 - [ ] Cài lại MSI sau khi gỡ; xác nhận có thể cài và nạp lại bình thường.
 

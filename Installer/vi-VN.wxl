@@ -1,0 +1,183 @@
+<WixLocalization xmlns="http://wixtoolset.org/schemas/v4/wxl" Culture="vi-VN" Codepage="65001" SummaryInformationCodepage="1258">
+  <String Id="SetupTitle" Value="Trình cài đặt [ProductName]" />
+  <String Id="WixUIBack" Value="Quay lại" />
+  <String Id="WixUINext" Value="Tiếp tục" />
+  <String Id="WixUICancel" Value="Hủy" />
+  <String Id="WixUIFinish" Value="Đóng" />
+  <String Id="WixUIRetry" Value="Thử lại" />
+  <String Id="WixUIIgnore" Value="Bỏ qua" />
+  <String Id="WixUIYes" Value="Có" />
+  <String Id="WixUINo" Value="Không" />
+  <String Id="WixUIOK" Value="Đồng ý" />
+
+  <String Id="InstallDirDlg_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="InstallDirDlgTitle" Value="{\WixUI_Font_Title}Thư mục cài đặt" />
+  <String Id="InstallDirDlgDescription" Value="Giữ thư mục mặc định hoặc chọn một thư mục khác." />
+  <String Id="InstallDirDlgFolderLabel" Value="Thư mục chứa các tệp của [ProductName]" />
+  <String Id="InstallDirDlgChange" Value="Thay đổi..." />
+  <String Id="InstallDirDlgBannerBitmap" Value="WixUI_Bmp_Banner" />
+  <String Id="BrowseDlg_Title" Value="Chọn thư mục cài đặt" />
+  <String Id="BrowseDlgTitle" Value="{\WixUI_Font_Title}Chọn thư mục" />
+  <String Id="BrowseDlgDescription" Value="Chọn một thư mục có sẵn hoặc tạo thư mục mới." />
+  <String Id="BrowseDlgComboLabel" Value="Vị trí" />
+  <String Id="BrowseDlgPathLabel" Value="Đường dẫn" />
+  <String Id="BrowseDlgWixUI_Bmp_UpTooltip" Value="Lên thư mục cha" />
+  <String Id="BrowseDlgNewFolderTooltip" Value="Tạo thư mục mới" />
+  <String Id="BrowseDlgWixUI_Bmp_Up" Value="WixUI_Bmp_Up" />
+  <String Id="BrowseDlgNewFolder" Value="WixUI_Bmp_New" />
+  <String Id="BrowseDlgBannerBitmap" Value="WixUI_Bmp_Banner" />
+
+  <String Id="VerifyReadyDlg_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="VerifyReadyDlgBannerBitmap" Value="WixUI_Bmp_Banner" />
+  <String Id="VerifyReadyDlgInstall" Value="Cài đặt" />
+  <String Id="VerifyReadyDlgInstallTitle" Value="{\WixUI_Font_Title}Xác nhận cài đặt" />
+  <String Id="VerifyReadyDlgInstallText" Value="Chọn “Cài đặt” để cài [ProductName] phiên bản [ProductVersion] vào thư mục dưới đây. Để đổi thư mục, chọn “Quay lại”.&#13;&#10;&#13;&#10;[INSTALLFOLDER]" />
+  <String Id="VerifyReadyDlgRepair" Value="Sửa" />
+  <String Id="VerifyReadyDlgRepairTitle" Value="{\WixUI_Font_Title}Xác nhận sửa tiện ích" />
+  <String Id="VerifyReadyDlgRepairText" Value="Chọn “Sửa” để khôi phục các tệp bị thiếu của [ProductName] phiên bản [ProductVersion]. Các thiết lập cá nhân của bạn sẽ được giữ lại." />
+  <String Id="VerifyReadyDlgRemove" Value="Gỡ cài đặt" />
+  <String Id="VerifyReadyDlgRemoveTitle" Value="{\WixUI_Font_Title}Xác nhận gỡ cài đặt" />
+  <String Id="VerifyReadyDlgRemoveText" Value="Bạn muốn gỡ [ProductName] phiên bản [ProductVersion] khỏi tài khoản này? Các thiết lập cá nhân của bạn sẽ được giữ lại." />
+  <String Id="VerifyReadyDlgChange" Value="Thay đổi" />
+  <String Id="VerifyReadyDlgChangeTitle" Value="{\WixUI_Font_Title}Xác nhận thay đổi" />
+  <String Id="VerifyReadyDlgChangeText" Value="Chọn “Thay đổi” để áp dụng các lựa chọn cho [ProductName]." />
+  <String Id="VerifyReadyDlgUpdate" Value="Cập nhật" />
+  <String Id="VerifyReadyDlgUpdateTitle" Value="{\WixUI_Font_Title}Xác nhận cập nhật" />
+  <String Id="VerifyReadyDlgUpdateText" Value="Chọn “Cập nhật” để cập nhật [ProductName]." />
+
+  <String Id="PrepareDlg_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="PrepareDlgTitle" Value="{\WixUI_Font_Bigger}Đang chuẩn bị" />
+  <String Id="PrepareDlgDescription" Value="Đang kiểm tra hệ thống..." />
+  <String Id="PrepareDlgBitmap" Value="WixUI_Bmp_Dialog" />
+  <String Id="ResumeDlg_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="ResumeDlgTitle" Value="{\WixUI_Font_Bigger}Xác nhận thao tác" />
+  <String Id="ResumeDlgDescription" Value="Hãy lưu tài liệu và đóng Inventor, rồi chọn “Tiếp tục” để thực hiện thao tác đã yêu cầu với [ProductName]." />
+  <String Id="ResumeDlgInstall" Value="Tiếp tục" />
+  <String Id="ResumeDlgBitmap" Value="WixUI_Bmp_Dialog" />
+  <String Id="ProgressDlg_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="ProgressDlgTitleInstalling" Value="{\WixUI_Font_Title}Đang xử lý yêu cầu" />
+  <String Id="ProgressDlgTextInstalling" Value="Vui lòng đợi trong khi trình cài đặt áp dụng các thay đổi cho [ProductName]." />
+  <String Id="ProgressDlgTitleRepairing" Value="{\WixUI_Font_Title}Đang sửa tiện ích" />
+  <String Id="ProgressDlgTextRepairing" Value="Đang kiểm tra và khôi phục các tệp của [ProductName]." />
+  <String Id="ProgressDlgTitleRemoving" Value="{\WixUI_Font_Title}Đang gỡ cài đặt" />
+  <String Id="ProgressDlgTextRemoving" Value="Đang gỡ [ProductName] khỏi tài khoản này." />
+  <String Id="ProgressDlgTitleChanging" Value="{\WixUI_Font_Title}Đang áp dụng thay đổi" />
+  <String Id="ProgressDlgTextChanging" Value="Đang thay đổi các thành phần của [ProductName]." />
+  <String Id="ProgressDlgTitleUpdating" Value="{\WixUI_Font_Title}Đang cập nhật" />
+  <String Id="ProgressDlgTextUpdating" Value="Đang cập nhật [ProductName]." />
+  <String Id="ProgressDlgProgressBar" Value="Tiến trình" />
+  <String Id="ProgressDlgStatusLabel" Value="Trạng thái" />
+  <String Id="ProgressDlgBannerBitmap" Value="WixUI_Bmp_Banner" />
+
+  <String Id="ExitDialog_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="ExitDialogTitle" Value="{\WixUI_Font_Bigger}Đã hoàn tất" />
+  <String Id="ExitDialogDescription" Value="Thao tác với [ProductName] đã hoàn tất. Bạn có thể mở lại Inventor." />
+  <String Id="ExitDialogBitmap" Value="WixUI_Bmp_Dialog" />
+  <String Id="CancelDlg_Title" Value="Xác nhận hủy" />
+  <String Id="CancelDlgText" Value="Bạn có muốn hủy thao tác và thoát khỏi trình cài đặt không?" />
+  <String Id="CancelDlgIcon" Value="WixUI_Ico_Info" />
+  <String Id="CancelDlgIconTooltip" Value="Thông tin" />
+  <String Id="UserExit_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="UserExitTitle" Value="{\WixUI_Font_Bigger}Đã hủy thao tác" />
+  <String Id="UserExitDescription1" Value="Bạn có thể mở lại bộ cài [ProductName] khi muốn thử lại." />
+  <String Id="UserExitDescription2" Value="Chọn “Đóng” để thoát." />
+  <String Id="UserExitBitmap" Value="WixUI_Bmp_Dialog" />
+  <String Id="ErrorDlg_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="ErrorDlgErrorText" Value="Thông báo của trình cài đặt" />
+  <String Id="ErrorDlgErrorIcon" Value="WixUI_Ico_Info" />
+  <String Id="ErrorDlgErrorIconTooltip" Value="Thông tin" />
+  <String Id="FatalError_Title" Value="Trình cài đặt [ProductName]" />
+  <String Id="FatalErrorTitle" Value="{\WixUI_Font_Bigger}Không thể hoàn tất" />
+  <String Id="FatalErrorDescription1" Value="Đã xảy ra lỗi khi xử lý [ProductName]. Hãy đóng Inventor, kiểm tra quyền truy cập thư mục cài đặt và thử lại." />
+  <String Id="FatalErrorDescription2" Value="Chọn “Đóng” để thoát." />
+  <String Id="FatalErrorBitmap" Value="WixUI_Bmp_Dialog" />
+  <String Id="msierrXmlFileFailedRead" Value="Không thể cấu hình tệp XML." />
+  <String Id="msierrXmlFileFailedOpen" Value="Không thể mở tệp XML [3]. Mã lỗi hệ thống [2]." />
+  <String Id="msierrXmlFileFailedSelect" Value="Không tìm thấy phần tử [3] trong tệp XML [4]. Mã lỗi hệ thống [2]." />
+  <String Id="msierrXmlFileFailedSave" Value="Không thể lưu thay đổi vào tệp XML [3]. Mã lỗi hệ thống [2]." />
+
+  <String Id="FilesInUse_Title" Value="Tệp đang được sử dụng" />
+  <String Id="FilesInUseTitle" Value="{\WixUI_Font_Title}Tệp đang được sử dụng" />
+  <String Id="FilesInUseDescription" Value="Một số tệp cần cập nhật đang được sử dụng." />
+  <String Id="FilesInUseText" Value="Hãy lưu tài liệu và đóng các ứng dụng dưới đây, sau đó chọn “Thử lại” để tiếp tục hoặc “Thoát” để dừng." />
+  <String Id="FilesInUseExit" Value="Thoát" />
+  <String Id="FilesInUseBannerBitmap" Value="WixUI_Bmp_Banner" />
+  <String Id="MsiRMFilesInUse_Title" Value="Tệp đang được sử dụng" />
+  <String Id="MsiRMFilesInUseTitle" Value="{\WixUI_Font_Title}Tệp đang được sử dụng" />
+  <String Id="MsiRMFilesInUseDescription" Value="Một số tệp cần cập nhật đang được sử dụng." />
+  <String Id="MsiRMFilesInUseText" Value="Các ứng dụng dưới đây đang dùng tệp cần cập nhật. Hãy lưu tài liệu trước khi cho phép trình cài đặt đóng ứng dụng." />
+  <String Id="MsiRMFilesInUseUseRM" Value="Đóng các ứng dụng và thử mở lại sau khi hoàn tất." />
+  <String Id="MsiRMFilesInUseDontUseRM" Value="Giữ ứng dụng đang mở. Bạn sẽ cần khởi động lại máy." />
+  <String Id="MsiRMFilesInUseBannerBitmap" Value="WixUI_Bmp_Banner" />
+
+  <String Id="WaitForCostingDlg_Title" Value="Kiểm tra dung lượng" />
+  <String Id="WaitForCostingDlgReturn" Value="Hủy" />
+  <String Id="WaitForCostingDlgText" Value="Vui lòng đợi trong khi trình cài đặt tính dung lượng cần thiết." />
+  <String Id="WaitForCostingDlgIcon" Value="WixUI_Ico_Exclam" />
+  <String Id="WaitForCostingDlgIconTooltip" Value="Chú ý" />
+  <String Id="OutOfDiskDlg_Title" Value="Không đủ dung lượng" />
+  <String Id="OutOfDiskDlgTitle" Value="{\WixUI_Font_Title}Không đủ dung lượng trống" />
+  <String Id="OutOfDiskDlgDescription" Value="Ổ đĩa đã chọn không còn đủ chỗ để cài đặt." />
+  <String Id="OutOfDiskDlgText" Value="Hãy giải phóng dung lượng trên các ổ đĩa được đánh dấu hoặc chọn một ổ đĩa khác." />
+  <String Id="OutOfDiskDlgVolumeList" Value="{120}{70}{70}{70}{70}" />
+  <String Id="OutOfDiskDlgBannerBitmap" Value="WixUI_Bmp_Banner" />
+  <String Id="OutOfRbDiskDlg_Title" Value="Không đủ dung lượng" />
+  <String Id="OutOfRbDiskDlgTitle" Value="{\WixUI_Font_Title}Không đủ dung lượng để hoàn tác" />
+  <String Id="OutOfRbDiskDlgDescription" Value="Không đủ chỗ để sao lưu các tệp cần thay đổi." />
+  <String Id="OutOfRbDiskDlgText" Value="Hãy giải phóng dung lượng trên các ổ đĩa được đánh dấu hoặc chọn một ổ đĩa khác." />
+  <String Id="OutOfRbDiskDlgText2" Value="Nếu tiếp tục mà không sao lưu, trình cài đặt sẽ không thể khôi phục trạng thái ban đầu khi xảy ra lỗi. Bạn có muốn tiếp tục không?" />
+  <String Id="OutOfRbDiskDlgVolumeList" Value="{120}{70}{70}{70}{70}" />
+  <String Id="OutOfRbDiskDlgBannerBitmap" Value="WixUI_Bmp_Banner" />
+
+  <!-- WixUI_Common includes these system strings even for a single-feature package. -->
+  <String Id="UITextNewFolder" Value="THUMUC|Thư mục mới" />
+  <String Id="UITextScriptInProgress" Value="Đang thu thập thông tin..." />
+  <String Id="UITextTimeRemaining" Value="Còn lại{ [1] phút}{ [2] giây}" />
+  <String Id="UITextbytes" Value="byte" />
+  <String Id="UITextKB" Value="KB" />
+  <String Id="UITextMB" Value="MB" />
+  <String Id="UITextGB" Value="GB" />
+  <String Id="UITextVolumeCostAvailable" Value="Còn trống" />
+  <String Id="UITextVolumeCostDifference" Value="Chênh lệch" />
+  <String Id="UITextVolumeCostRequired" Value="Cần dùng" />
+  <String Id="UITextVolumeCostSize" Value="Dung lượng" />
+  <String Id="UITextVolumeCostVolume" Value="Ổ đĩa" />
+  <String Id="UITextMenuAbsent" Value="Không cài tính năng này" />
+  <String Id="UITextMenuAdvertise" Value="Cài khi cần" />
+  <String Id="UITextMenuAllCD" Value="Chạy toàn bộ tính năng từ đĩa CD" />
+  <String Id="UITextMenuAllLocal" Value="Cài toàn bộ tính năng trên máy" />
+  <String Id="UITextMenuAllNetwork" Value="Chạy toàn bộ tính năng từ mạng" />
+  <String Id="UITextMenuCD" Value="Chạy từ đĩa CD" />
+  <String Id="UITextMenuLocal" Value="Cài trên máy" />
+  <String Id="UITextMenuNetwork" Value="Chạy từ mạng" />
+  <String Id="UITextSelAbsentAbsent" Value="Tính năng này sẽ không được cài đặt." />
+  <String Id="UITextSelAbsentAdvertise" Value="Tính năng này sẽ được cài khi cần." />
+  <String Id="UITextSelAbsentCD" Value="Tính năng này sẽ chạy từ đĩa CD." />
+  <String Id="UITextSelAbsentLocal" Value="Tính năng này sẽ được cài trên máy." />
+  <String Id="UITextSelAbsentNetwork" Value="Tính năng này sẽ chạy từ mạng." />
+  <String Id="UITextSelAdvertiseAbsent" Value="Tính năng này sẽ không còn khả dụng." />
+  <String Id="UITextSelAdvertiseAdvertise" Value="Tính năng này sẽ được cài khi cần." />
+  <String Id="UITextSelAdvertiseCD" Value="Tính năng này sẽ chạy từ đĩa CD." />
+  <String Id="UITextSelAdvertiseLocal" Value="Tính năng này sẽ được cài trên máy." />
+  <String Id="UITextSelAdvertiseNetwork" Value="Tính năng này sẽ chạy từ mạng." />
+  <String Id="UITextSelCDAbsent" Value="Tính năng này sẽ bị gỡ và không còn chạy được từ đĩa CD." />
+  <String Id="UITextSelCDAdvertise" Value="Tính năng này sẽ được cài khi cần." />
+  <String Id="UITextSelCDCD" Value="Tính năng này vẫn chạy từ đĩa CD." />
+  <String Id="UITextSelCDLocal" Value="Tính năng này sẽ được cài trên máy." />
+  <String Id="UITextSelChildCostNeg" Value="Tính năng này giải phóng [1] trên ổ đĩa." />
+  <String Id="UITextSelChildCostPos" Value="Tính năng này cần [1] trên ổ đĩa." />
+  <String Id="UITextSelCostPending" Value="Đang tính dung lượng cần thiết..." />
+  <String Id="UITextSelLocalAbsent" Value="Tính năng này sẽ bị gỡ hoàn toàn." />
+  <String Id="UITextSelLocalAdvertise" Value="Tính năng này sẽ bị gỡ và chỉ được cài lại khi cần." />
+  <String Id="UITextSelLocalCD" Value="Tính năng này sẽ bị gỡ khỏi máy và chỉ chạy từ đĩa CD." />
+  <String Id="UITextSelLocalLocal" Value="Tính năng này vẫn được cài trên máy." />
+  <String Id="UITextSelLocalNetwork" Value="Tính năng này sẽ bị gỡ khỏi máy và chỉ chạy từ mạng." />
+  <String Id="UITextSelNetworkAbsent" Value="Tính năng này sẽ bị gỡ và không còn chạy được từ mạng." />
+  <String Id="UITextSelNetworkAdvertise" Value="Tính năng này sẽ được cài khi cần." />
+  <String Id="UITextSelNetworkLocal" Value="Tính năng này sẽ được cài trên máy." />
+  <String Id="UITextSelNetworkNetwork" Value="Tính năng này vẫn chạy từ mạng." />
+  <String Id="UITextSelParentCostNegNeg" Value="Tính năng này giải phóng [1]. Các tính năng con đã chọn ([2]/[3]) giải phóng [4]." />
+  <String Id="UITextSelParentCostNegPos" Value="Tính năng này giải phóng [1]. Các tính năng con đã chọn ([2]/[3]) cần [4]." />
+  <String Id="UITextSelParentCostPosNeg" Value="Tính năng này cần [1]. Các tính năng con đã chọn ([2]/[3]) giải phóng [4]." />
+  <String Id="UITextSelParentCostPosPos" Value="Tính năng này cần [1]. Các tính năng con đã chọn ([2]/[3]) cần [4]." />
+</WixLocalization>

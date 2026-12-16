@@ -30,7 +30,8 @@ public sealed class BomServiceImplementation : IBomService
         IReadOnlyCollection<ExportItem> items,
         BomExportSettings settings,
         string projectName,
-        IOperationMonitor? monitor = null)
+        IOperationMonitor? monitor = null,
+        Func<string, bool>? confirmOverwrite = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(settings);
@@ -77,8 +78,7 @@ public sealed class BomServiceImplementation : IBomService
                     item.DetailName, "Đang thu thập dữ liệu BOM"));
             }
 
-            var path = BomTemplateWriter.Write(settings, rows, projectName, DateTime.Now, monitor);
-            return path;
+            return BomTemplateWriter.Write(settings, rows, projectName, DateTime.Now, monitor, confirmOverwrite);
         }
         catch (OperationCanceledException)
         {

@@ -1,28 +1,44 @@
 INVENTOR DXF EXPORTER PRO
-HUONG DAN SU DUNG NHANH
+HƯỚNG DẪN SỬ DỤNG NHANH
 
-Tac gia / Nha phat hanh: PiDiDii
-Phien ban: xem trong Inventor DXF Exporter Pro > Thong tin tren Ribbon.
-Tuong thich: Autodesk Inventor 2027 (Windows 64-bit).
+Tiện ích của PiDiDii dành cho Autodesk Inventor 2027 trên Windows 64 bit.
 
-CAI DAT
-1. Dong Autodesk Inventor truoc khi cai dat hoac cap nhat add-in.
-2. Chay InventorDxfExporter-Setup.msi.
-3. Chon thu muc cai dat neu muon doi vi tri mac dinh, sau do bam Install.
-4. Mo lai Inventor. Tab DXF Exporter se xuat hien tren Ribbon Assembly va Part.
+CÀI ĐẶT HOẶC NÂNG CẤP
+1. Lưu tài liệu và đóng Inventor.
+2. Mở InventorDxfExporter-Setup.msi. Kiểm tra phiên bản, ngày đóng gói
+   (ngày/tháng/năm) và tác giả PiDiDii trên màn hình đầu tiên.
+3. Chọn “Cài đặt”. Giữ thư mục mặc định hoặc chọn thư mục khác để lưu
+   các tệp của tiện ích, rồi làm theo hướng dẫn trên màn hình.
+4. Mở lại Inventor và mở một bản lắp hoặc một chi tiết. Trên thẻ
+   “DXF Exporter”, xem phiên bản đang chạy trong nhóm “Thông tin”.
 
-SU DUNG CO BAN
-- Chon Xuat DXF trong tab DXF Exporter de loc va xuat chi tiet kim loai tam.
-- Bang loc cap nhat theo vat lieu va do day; danh dau cac chi tiet can xuat.
-- Tuy chon MTEXT them do day, so luong, vat lieu va Part Number vao mot doi tuong.
-- Tuy chon TEXT_MARK them Part Number vao tam chi tiet.
-- Bam nut thong tin phien ban tren Ribbon de xem phien ban add-in dang nap.
+Trình cài đặt tự đặt tệp .addin vào thư mục Addins của Inventor.
+Bạn có thể mở lại hướng dẫn từ trình đơn Bắt đầu của Windows bằng
+lối tắt “Inventor DXF Exporter Pro - Hướng dẫn”.
 
-SUA CHUA / GO CAI DAT
-- Mo lai file MSI da cai de chon Repair hoac Remove (go cai dat).
-- Hoac dung Installed apps / Apps & features trong Windows.
-- Dong Inventor truoc khi Repair, cap nhat hoac go cai dat.
-- Cau hinh nguoi dung duoc luu rieng va khong bi xoa khi go add-in.
+SỬA IPROPERTY
+- Dùng “Cột hiển thị” để chọn các thuộc tính có sẵn. Tên cột theo
+  tiếng Anh của Inventor. Cột tùy chỉnh có thêm chữ “(Custom)”.
+- Bấm “Thêm cột tùy chỉnh” để nhập tên. Điền giá trị vào bảng,
+  chọn các hàng cần ghi rồi bấm “Áp dụng thay đổi”.
+- Khi cần lưu xuống đĩa, chọn “Lưu file sau khi áp dụng”.
 
-Thu muc chua DLL co the tuy chinh trong trinh cai dat. File manifest add-in
-duoc dat trong thu muc Addins chuan cua Inventor de Inventor tu dong tim thay.
+XUẤT DXF
+- Trên thẻ “DXF Exporter”, chọn “Xuất DXF” để xuất chi tiết kim loại tấm.
+- Lọc theo vật liệu và độ dày, rồi đánh dấu các chi tiết cần xuất.
+- Bấm “Xuất DXF chi tiết đã chọn” để thu thập kích thước và xuất
+  các chi tiết được đánh dấu trong danh sách đang hiển thị.
+- Bật MTEXT để ghi độ dày, số lượng, vật liệu và mã chi tiết (Part Number).
+- Bật TEXT_MARK để đặt mã chi tiết vào tâm chi tiết.
+
+XUẤT BOM
+- Tên tệp gồm BOM, tên tài liệu và ngày xuất, ví dụ BOM_LV5.2_16-12-26.xlsx.
+  Nếu xuất lại cùng tên, chương trình sẽ hỏi trước khi ghi đè.
+
+SỬA HOẶC GỠ CÀI ĐẶT
+Đóng Inventor rồi mở lại đúng tệp MSI đã dùng để cài phiên bản hiện tại.
+- Chọn “Sửa” để khôi phục các tệp bị thiếu.
+- Chọn “Gỡ cài đặt” để xóa tiện ích. Các thiết lập cá nhân được giữ lại.
+
+Bạn cũng có thể chọn “Gỡ cài đặt Inventor DXF Exporter Pro” trong
+trình đơn Bắt đầu của Windows.

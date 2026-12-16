@@ -1,0 +1,122 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <UI Id="InstallerMessages">
+      <ProgressText Action="FindRelatedProducts" Message="Đang tìm phiên bản đã cài" />
+      <ProgressText Action="AppSearch" Message="Đang tìm thư mục cài đặt" />
+      <ProgressText Action="SetINSTALLFOLDER" Message="Đang xác định thư mục cài đặt" />
+      <ProgressText Action="LaunchConditions" Message="Đang kiểm tra điều kiện cài đặt" />
+      <ProgressText Action="ValidateProductID" Message="Đang kiểm tra mã sản phẩm" />
+      <ProgressText Action="CostInitialize" Message="Đang kiểm tra dung lượng trống" />
+      <ProgressText Action="FileCost" Message="Đang tính kích thước các tệp" />
+      <ProgressText Action="CostFinalize" Message="Đang tính dung lượng cần thiết" />
+      <ProgressText Action="MigrateFeatureStates" Message="Đang kiểm tra các thành phần đã cài" />
+      <ProgressText Action="ExecuteAction" Message="Đang thực hiện yêu cầu" />
+      <ProgressText Action="InstallValidate" Message="Đang kiểm tra các tệp cần cập nhật" />
+      <ProgressText Action="RemoveExistingProducts" Message="Đang gỡ phiên bản cũ" />
+      <ProgressText Action="InstallInitialize" Message="Đang chuẩn bị thay đổi" />
+      <ProgressText Action="ProcessComponents" Message="Đang xử lý các thành phần" />
+      <ProgressText Action="UnpublishFeatures" Message="Đang hủy đăng ký các tính năng" />
+      <ProgressText Action="RemoveRegistryValues" Message="Đang xóa thông tin đăng ký" />
+      <ProgressText Action="RemoveShortcuts" Message="Đang xóa lối tắt" />
+      <ProgressText Action="RemoveFiles" Message="Đang xóa tệp" />
+      <ProgressText Action="RemoveFolders" Message="Đang xóa thư mục trống" />
+      <ProgressText Action="CreateFolders" Message="Đang tạo thư mục" />
+      <ProgressText Action="InstallFiles" Message="Đang cài đặt các tệp" />
+      <ProgressText Action="DuplicateFiles" Message="Đang sao chép tệp" />
+      <ProgressText Action="Wix4SchedXmlFile_X64" Message="Đang chuẩn bị cấu hình tiện ích" />
+      <ProgressText Action="Wix4ExecXmlFile_X64" Message="Đang cập nhật tệp cấu hình tiện ích" />
+      <ProgressText Action="Wix4ExecXmlFileRollback_X64" Message="Đang khôi phục tệp cấu hình tiện ích" />
+      <ProgressText Action="CreateShortcuts" Message="Đang tạo lối tắt" />
+      <ProgressText Action="WriteRegistryValues" Message="Đang ghi thông tin đăng ký" />
+      <ProgressText Action="RegisterUser" Message="Đang đăng ký cho tài khoản hiện tại" />
+      <ProgressText Action="RegisterProduct" Message="Đang đăng ký tiện ích" />
+      <ProgressText Action="PublishFeatures" Message="Đang đăng ký các tính năng" />
+      <ProgressText Action="PublishProduct" Message="Đang cập nhật thông tin tiện ích" />
+      <ProgressText Action="InstallFinalize" Message="Đang hoàn tất" />
+      <ProgressText Action="Rollback" Message="Đang hoàn tác các thay đổi" />
+
+      <!-- Messages used by Windows Installer for this package's files, paths and maintenance. -->
+      <Error Id="0" Message="{{Lỗi nghiêm trọng. }}" />
+      <Error Id="1" Message="{{Lỗi [1]. }}" />
+      <Error Id="2" Message="Cảnh báo [1]. " />
+      <Error Id="4" Message="Thông tin [1]. " />
+      <Error Id="5" Message="Trình cài đặt gặp lỗi không mong muốn. Mã lỗi [1]. {{Tham số [2], [3], [4].}}" />
+      <Error Id="7" Message="{{Ổ đĩa đã đầy. }}" />
+      <Error Id="16" Message="Còn lại{ [1] phút}{ [2] giây}" />
+      <Error Id="17" Message="Không đủ bộ nhớ. Hãy đóng bớt ứng dụng và thử lại." />
+      <Error Id="18" Message="Trình cài đặt không phản hồi." />
+      <Error Id="19" Message="Trình cài đặt đã dừng trước khi hoàn tất." />
+      <Error Id="20" Message="Windows đang cấu hình [ProductName]. Vui lòng đợi." />
+      <Error Id="21" Message="Đang thu thập thông tin..." />
+      <Error Id="22" Message="Đang gỡ phiên bản cũ..." />
+      <Error Id="23" Message="Đang chuẩn bị gỡ phiên bản cũ..." />
+      <Error Id="32" Message="Đã cài đặt [ProductName]." />
+      <Error Id="33" Message="Không thể cài đặt [ProductName]." />
+
+      <Error Id="1301" Message="Thư mục [2] trùng tên với tệp cần tạo. Hãy chọn vị trí khác." />
+      <Error Id="1303" Message="Không đủ quyền truy cập thư mục [2]. Hãy chọn thư mục có quyền ghi." />
+      <Error Id="1304" Message="Không thể ghi tệp [2]. Hãy kiểm tra quyền truy cập thư mục." />
+      <Error Id="1305" Message="Không thể đọc tệp [2].{{ Mã lỗi hệ thống [3].}} Hãy kiểm tra tệp và quyền truy cập." />
+      <Error Id="1306" Message="Ứng dụng khác đang dùng tệp [2]. Hãy đóng ứng dụng đó rồi chọn “Thử lại”." />
+      <Error Id="1307" Message="Không đủ chỗ cho tệp [2]. Hãy giải phóng dung lượng rồi chọn “Thử lại”." />
+      <Error Id="1308" Message="Không tìm thấy tệp nguồn [2]. Hãy kiểm tra tệp và quyền truy cập." />
+      <Error Id="1309" Message="Không thể đọc tệp [3].{{ Mã lỗi hệ thống [2].}}" />
+      <Error Id="1310" Message="Không thể ghi tệp [3].{{ Mã lỗi hệ thống [2].}}" />
+      <Error Id="1311" Message="Không tìm thấy tệp nguồn [2]. Hãy kiểm tra lại bộ cài." />
+      <Error Id="1312" Message="Đã có tệp trùng tên với thư mục [2]. Hãy chọn tên thư mục khác." />
+      <Error Id="1313" Message="Ổ đĩa [2] không khả dụng. Hãy chọn ổ đĩa khác." />
+      <Error Id="1314" Message="Không thể truy cập đường dẫn [2]." />
+      <Error Id="1315" Message="Không thể ghi vào thư mục [2]." />
+      <Error Id="1316" Message="Gặp lỗi mạng khi đọc tệp [2]." />
+      <Error Id="1317" Message="Không thể tạo thư mục [2]." />
+      <Error Id="1318" Message="Gặp lỗi mạng khi tạo thư mục [2]." />
+      <Error Id="1319" Message="Gặp lỗi mạng khi mở tệp nén [2]." />
+      <Error Id="1320" Message="Đường dẫn [2] quá dài. Hãy chọn đường dẫn ngắn hơn." />
+      <Error Id="1321" Message="Không đủ quyền sửa tệp [2]." />
+      <Error Id="1322" Message="Đường dẫn [2] có tên thư mục trống hoặc quá dài." />
+      <Error Id="1323" Message="Đường dẫn [2] chứa tên thư mục không hợp lệ." />
+      <Error Id="1324" Message="Đường dẫn [2] chứa ký tự không hợp lệ." />
+      <Error Id="1325" Message="Tên tệp rút gọn [2] không hợp lệ." />
+      <Error Id="1327" Message="Ổ đĩa [2] không hợp lệ." />
+      <Error Id="1334" Message="Không tìm thấy tệp [2] trong tệp nén [3]. Hãy kiểm tra lại bộ cài." />
+      <Error Id="1335" Message="Tệp nén [2] bị hỏng. Hãy dùng một bản sao khác của bộ cài." />
+      <Error Id="1336" Message="Không thể tạo tệp tạm.{{ Thư mục [3]. Mã lỗi hệ thống [2].}}" />
+      <Error Id="1401" Message="Không thể tạo khóa [2].{{ Mã lỗi hệ thống [3].}}" />
+      <Error Id="1402" Message="Không thể mở khóa [2].{{ Mã lỗi hệ thống [3].}}" />
+      <Error Id="1403" Message="Không thể xóa giá trị [2] trong khóa [3].{{ Mã lỗi hệ thống [4].}}" />
+      <Error Id="1404" Message="Không thể xóa khóa [2].{{ Mã lỗi hệ thống [3].}}" />
+      <Error Id="1405" Message="Không thể đọc giá trị [2] trong khóa [3].{{ Mã lỗi hệ thống [4].}}" />
+      <Error Id="1406" Message="Không thể ghi giá trị [2] vào khóa [3].{{ Mã lỗi hệ thống [4].}}" />
+      <Error Id="1500" Message="Một trình cài đặt khác đang chạy. Hãy đợi quá trình đó hoàn tất rồi thử lại." />
+      <Error Id="1601" Message="Ổ đĩa [2] cần [3] KB nhưng chỉ còn [4] KB. Hãy giải phóng dung lượng và thử lại." />
+      <Error Id="1602" Message="Bạn có chắc muốn hủy thao tác không?" />
+      <Error Id="1603" Message="Tệp [2][3] đang được sử dụng{ bởi [4] (mã [5], cửa sổ [6])}. Hãy đóng ứng dụng rồi thử lại." />
+      <Error Id="1605" Message="Ổ [2] cần [3] KB để sao lưu nhưng chỉ còn [4] KB. Chọn “Thử lại” sau khi giải phóng dung lượng hoặc “Bỏ qua” để tiếp tục mà không thể hoàn tác." />
+      <Error Id="1606" Message="Không thể truy cập vị trí mạng [2]." />
+      <Error Id="1607" Message="Hãy đóng các ứng dụng sau trước khi tiếp tục." />
+      <Error Id="1702" Message="Cần khởi động lại máy để tiếp tục cấu hình [2]. Bạn muốn khởi động lại ngay không?" />
+      <Error Id="1703" Message="Cần khởi động lại máy để áp dụng thay đổi cho [2]. Bạn muốn khởi động lại ngay không?" />
+      <Error Id="1704" Message="Quá trình cài đặt [2] đang tạm dừng. Bạn có muốn hoàn tác các thay đổi đó để tiếp tục không?" />
+      <Error Id="1705" Message="Lần cài đặt trước chưa hoàn tất. Bạn có muốn hoàn tác các thay đổi đó để tiếp tục không?" />
+      <Error Id="1706" Message="Không tìm thấy bộ cài [2]. Hãy mở lại đúng tệp [3] đã dùng để cài đặt." />
+      <Error Id="1707" Message="Cài đặt thành công." />
+      <Error Id="1708" Message="Cài đặt không thành công." />
+      <Error Id="1709" Message="[2] — [3]" />
+      <Error Id="1710" Message="Bạn có muốn khôi phục trạng thái ban đầu của máy không?" />
+      <Error Id="1711" Message="Không thể ghi thông tin cài đặt. Hãy kiểm tra dung lượng trống rồi thử lại." />
+      <Error Id="1712" Message="Không thể khôi phục trạng thái ban đầu vì thiếu tệp sao lưu." />
+      <Error Id="1714" Message="Không thể gỡ phiên bản cũ của [2].{{ Mã lỗi hệ thống [3].}}" />
+      <Error Id="1719" Message="Không thể truy cập dịch vụ Windows Installer. Hãy kiểm tra dịch vụ và thử lại." />
+      <Error Id="1723" Message="Không thể chạy thư viện cần thiết để cài đặt.{{ Thao tác [2], hàm [3], thư viện [4].}}" />
+      <Error Id="1724" Message="Đã gỡ cài đặt." />
+      <Error Id="1725" Message="Không thể gỡ cài đặt." />
+      <Error Id="1728" Message="Đã hoàn tất cấu hình." />
+      <Error Id="1729" Message="Không thể hoàn tất cấu hình." />
+      <Error Id="1730" Message="Cần quyền quản trị để gỡ ứng dụng này. Hãy liên hệ người quản trị máy." />
+      <Error Id="1731" Message="Bộ cài đã chọn không khớp với phiên bản [2] trên máy. Hãy thử lại bằng đúng tệp [3] đã dùng khi cài đặt." />
+      <Error Id="1732" Message="Cần khởi động lại máy để hoàn tất cài đặt [2]. Người dùng khác đang đăng nhập và có thể mất dữ liệu chưa lưu. Bạn muốn khởi động lại ngay không?" />
+      <Error Id="1909" Message="Không thể tạo lối tắt [2]. Hãy kiểm tra quyền truy cập thư mục đích." />
+      <Error Id="1910" Message="Không thể xóa lối tắt [2]. Hãy kiểm tra quyền truy cập." />
+    </UI>
+  </Fragment>
+</Wix>

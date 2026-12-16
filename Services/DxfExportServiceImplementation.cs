@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using Inventor;
 using InventorDxfExporter.Core;
+using DxfBatch = InventorDxfExporter.Services.DxfExportBatch<Inventor.PartDocument>;
 using IOEnvironment = System.Environment;
 using IOFile = System.IO.File;
 using IOPath = System.IO.Path;
@@ -43,14 +44,24 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         out IReadOnlyList<string> collectionErrors,
         IOperationMonitor? monitor)
     {
-        ArgumentNullException.ThrowIfNull(document);
-        var items = new Dictionary<string, WorkItem>(StringComparer.OrdinalIgnoreCase);
-        var skipped = new List<string>(); var errors = new List<string>();
-        CollectDocumentItems(document, items, skipped, errors, monitor ?? NullOperationMonitor.Instance);
-        skippedItems = skipped;
-        collectionErrors = errors;
-        return items.Values.Select(x => x.Item).ToArray();
+        monitor ??= NullOperationMonitor.Instance;
+        var batch = ReadFilterRows(document, monitor);
+        skippedItems = batch.Skipped;
+        collectionErrors = batch.Errors;
+        return batch.ReadDetails(GetFlatPatternSize, monitor);
     }
+
+    internal DxfBatch ReadFilterRows(Document document, IOperationMonitor monitor)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var batch = new DxfBatch();
+        CollectDocumentItems(document, batch, monitor);
+        return batch;
+    }
+
+    internal IReadOnlyList<ExportItem> PrepareSelection(
+        DxfBatch batch, IReadOnlyList<ExportItem> selectedItems, IOperationMonitor monitor) =>
+        batch.ReadDetails(GetFlatPatternSize, monitor, selectedItems);
 
     public OperationResult Export(Document document, ExportSettings settings, IOperationMonitor? monitor)
         => Export(document, settings, monitor, null);
@@ -59,13 +70,23 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         Document document,
         ExportSettings settings,
         IOperationMonitor? monitor,
-        IReadOnlyCollection<string>? selectedDocumentPaths)
+        IReadOnlyCollection<string>? selectedDocumentPaths) =>
+        ExportCore(document, settings, monitor, selectedDocumentPaths, null);
+
+    internal OperationResult ExportPrepared(
+        Document document, ExportSettings settings, IOperationMonitor monitor, DxfBatch batch) =>
+        ExportCore(document, settings, monitor, null, batch);
+
+    private OperationResult ExportCore(
+        Document document, ExportSettings settings, IOperationMonitor? monitor,
+        IReadOnlyCollection<string>? selectedDocumentPaths, DxfBatch? prepared)
     {
         ArgumentNullException.ThrowIfNull(document); ArgumentNullException.ThrowIfNull(settings);
         monitor ??= NullOperationMonitor.Instance;
-        var items = new Dictionary<string, WorkItem>(StringComparer.OrdinalIgnoreCase);
-        var skipped = new List<string>(); var errors = new List<string>();
-        var log = new StringBuilder(); var outputLines = new StringBuilder();
+        var batch = prepared ?? new DxfBatch();
+        var skipped = batch.Skipped;
+        var errors = batch.Errors;
+        var outputLines = new StringBuilder();
         var totalTimer = Stopwatch.StartNew();
         var dxfTimer = new Stopwatch(); var postTimer = new Stopwatch();
         bool oldScreen = true, oldSilent = false, fastApplied = false;
@@ -88,13 +109,12 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                 _application.ScreenUpdating = false; _application.SilentOperation = true;
             }
 
-            CollectDocumentItems(document, items, skipped, errors, monitor);
-            if (selectedDocumentPaths is not null)
+            if (prepared is null)
             {
-                var selectedPaths = new HashSet<string>(selectedDocumentPaths, StringComparer.OrdinalIgnoreCase);
-                foreach (var path in items.Keys.Where(path => !selectedPaths.Contains(path)).ToArray())
-                    items.Remove(path);
+                CollectDocumentItems(document, batch, monitor);
+                batch.KeepSelected(selectedDocumentPaths);
             }
+            var items = batch.Works;
             if (items.Count == 0)
                 return new OperationResult(0, skipped.Count, errors.Count, string.Empty,
                     skipped.Concat(errors).Append("Không tìm thấy part Sheet Metal hợp lệ trong tài liệu.").ToArray());
@@ -169,15 +189,6 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                         try
                         {
                             ExportOnePart(work.Document, temporaryDxfPath, BuildDxfOptions(settings), out fallbackWarning);
-                            var refreshedSize = GetFlatPatternSize(work.Document,
-                                (SheetMetalComponentDefinition)work.Document.ComponentDefinition);
-                            item = item with
-                            {
-                                FlatPatternXmm = refreshedSize.Xmm,
-                                FlatPatternYmm = refreshedSize.Ymm,
-                                FlatPatternSizeIssue = refreshedSize.Issue
-                            };
-                            items[item.DocumentPath] = work with { Item = item };
                         }
                         finally { dxfTimer.Stop(); }
                         postTimer.Start();
@@ -356,66 +367,52 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         }
     }
 
-    private static void CollectDocumentItems(
-        Document document,
-        Dictionary<string, WorkItem> items,
-        List<string> skipped,
-        List<string> errors,
-        IOperationMonitor monitor)
+    private static void CollectDocumentItems(Document document, DxfBatch batch, IOperationMonitor monitor)
     {
         if (document.DocumentType == DocumentTypeEnum.kPartDocumentObject)
         {
             monitor.CancellationToken.ThrowIfCancellationRequested();
-            AddPartItem(document as PartDocument, 1, items, skipped, errors);
-            monitor.Report(new OperationProgress(1, 1, document.DisplayName, "Đang thu thập chi tiết"));
+            AddPartItem(document as PartDocument, batch);
+            monitor.Report(new OperationProgress(1, 1, document.DisplayName, "Đang lập danh sách"));
         }
         else if (document.DocumentType == DocumentTypeEnum.kAssemblyDocumentObject)
-            ScanOccurrences(((AssemblyDocument)document).ComponentDefinition.Occurrences,
-                items, skipped, errors, monitor);
-        else skipped.Add("Chỉ hỗ trợ Part Sheet Metal hoặc Assembly.");
+            ScanOccurrences(((AssemblyDocument)document).ComponentDefinition.Occurrences, batch, monitor);
+        else batch.Skipped.Add("Chỉ hỗ trợ Part Sheet Metal hoặc Assembly.");
     }
 
-    private static void ScanOccurrences(
-        ComponentOccurrences occurrences,
-        Dictionary<string, WorkItem> items,
-        List<string> skipped,
-        List<string> errors,
-        IOperationMonitor monitor)
+    private static void ScanOccurrences(ComponentOccurrences occurrences, DxfBatch batch, IOperationMonitor monitor)
     {
         var count = occurrences.Count;
         for (var index = 1; index <= count; index++)
         {
             monitor.CancellationToken.ThrowIfCancellationRequested();
             var occurrence = (ComponentOccurrence)occurrences[index];
-            ScanOccurrence(occurrence, items, skipped, errors, monitor);
-            monitor.Report(new OperationProgress(index, count, occurrence.Name, "Đang thu thập chi tiết"));
+            ScanOccurrence(occurrence, batch, monitor);
+            monitor.Report(new OperationProgress(index, count, occurrence.Name, "Đang lập danh sách"));
         }
     }
 
-    private static void ScanOccurrence(
-        ComponentOccurrence occurrence,
-        Dictionary<string, WorkItem> items,
-        List<string> skipped,
-        List<string> errors,
-        IOperationMonitor monitor)
+    private static void ScanOccurrence(ComponentOccurrence occurrence, DxfBatch batch, IOperationMonitor monitor)
     {
         monitor.CancellationToken.ThrowIfCancellationRequested();
         try
         {
             if (occurrence.Suppressed)
             {
-                skipped.Add("Suppressed: " + occurrence.Name);
+                batch.Skipped.Add("Suppressed: " + occurrence.Name);
                 return;
             }
 
-            if (occurrence.DefinitionDocumentType == DocumentTypeEnum.kAssemblyDocumentObject)
+            var type = occurrence.DefinitionDocumentType;
+            if (type == DocumentTypeEnum.kAssemblyDocumentObject)
             {
                 var subOccurrences = occurrence.SubOccurrences;
-                for (var index = 1; index <= subOccurrences.Count; index++)
-                    ScanOccurrence((ComponentOccurrence)subOccurrences[index], items, skipped, errors, monitor);
+                var count = subOccurrences.Count;
+                for (var index = 1; index <= count; index++)
+                    ScanOccurrence(subOccurrences[index], batch, monitor);
             }
-            else if (occurrence.DefinitionDocumentType == DocumentTypeEnum.kPartDocumentObject)
-                AddPartItem(occurrence.Definition.Document as PartDocument, 1, items, skipped, errors);
+            else if (type == DocumentTypeEnum.kPartDocumentObject)
+                AddPartItem(occurrence.Definition.Document as PartDocument, batch);
         }
         catch (OperationCanceledException)
         {
@@ -423,38 +420,30 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         }
         catch (Exception ex)
         {
-            errors.Add(occurrence.Name + ": " + ex.Message);
+            batch.Errors.Add(occurrence.Name + ": " + ex.Message);
         }
     }
 
-    private static void AddPartItem(PartDocument? part, int quantity, Dictionary<string, WorkItem> items, List<string> skipped, List<string> errors)
+    private static void AddPartItem(PartDocument? part, DxfBatch batch)
     {
-        if (part is null) { skipped.Add("Part không thể mở"); return; }
+        if (part is null) { batch.Skipped.Add("Part không thể mở"); return; }
         try
         {
-            if (part.ComponentDefinition is not SheetMetalComponentDefinition sm) { skipped.Add(part.DisplayName + " - không phải Sheet Metal"); return; }
-            if (string.IsNullOrEmpty(part.FullFileName)) { skipped.Add(part.DisplayName + " - chưa lưu"); return; }
-            if (items.TryGetValue(part.FullFileName, out var existing))
-                items[part.FullFileName] = existing with { Item = existing.Item with { Quantity = existing.Item.Quantity + quantity } };
-            else
-            {
-                var (xMm, yMm, sizeIssue) = GetFlatPatternSize(part, sm);
-                items.Add(part.FullFileName, new WorkItem(
-                    new ExportItem(part.FullFileName, IOPath.GetFileNameWithoutExtension(part.FullFileName),
-                        GetMaterial(part), GetThickness(sm), quantity, xMm, yMm, sizeIssue,
-                        new PartInfoServiceImplementation().Read(part).PartNumber),
-                    part));
-            }
+            if (part.ComponentDefinition is not SheetMetalComponentDefinition sm) { batch.Skipped.Add(part.DisplayName + " - không phải Sheet Metal"); return; }
+            var path = part.FullFileName;
+            if (string.IsNullOrEmpty(path)) { batch.Skipped.Add(part.DisplayName + " - chưa lưu"); return; }
+            batch.AddOccurrence(path, part, () => new ExportItem(path, IOPath.GetFileNameWithoutExtension(path),
+                GetMaterial(part), GetThickness(sm), 1, PartNumber: PartInfoServiceImplementation.GetPartNumber(part)));
         }
-        catch (Exception ex) { errors.Add(part.DisplayName + ": " + ex.Message); }
+        catch (Exception ex) { batch.Errors.Add(part.DisplayName + ": " + ex.Message); }
     }
 
-    private static (double? Xmm, double? Ymm, string? Issue) GetFlatPatternSize(
-        PartDocument part,
-        SheetMetalComponentDefinition sheetMetal)
+    private static (double? Xmm, double? Ymm, string? Issue) GetFlatPatternSize(PartDocument part)
     {
         try
         {
+            if (part.ComponentDefinition is not SheetMetalComponentDefinition sheetMetal)
+                return (null, null, "Không phải Sheet Metal.");
             if (!sheetMetal.HasFlatPattern)
                 return (null, null, "Chưa có Flat Pattern");
             var dimensions = FlatPatternDimensionsReader.Read(part, sheetMetal);
@@ -480,8 +469,11 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
     {
         fallbackWarning = null;
         if (part.ComponentDefinition is not SheetMetalComponentDefinition sm) throw new InvalidOperationException("Không phải Sheet Metal.");
-        if (!sm.HasFlatPattern) sm.Unfold();
-        if (!sm.HasFlatPattern) throw new InvalidOperationException("Không tạo được Flat Pattern.");
+        if (!sm.HasFlatPattern)
+        {
+            sm.Unfold();
+            if (!sm.HasFlatPattern) throw new InvalidOperationException("Không tạo được Flat Pattern.");
+        }
         var exportErrors = new List<Exception>();
         if (TryWriteDxf(sm.DataIO, options, path, "SheetMetal.DataIO", exportErrors)) return;
         if (TryWriteDxf(sm.FlatPattern.DataIO, options, path, "FlatPattern.DataIO", exportErrors))
@@ -544,5 +536,4 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         return true;
     }
     private static string Seconds(Stopwatch timer) => (timer.ElapsedMilliseconds / 1000.0).ToString("0.0", CultureInfo.InvariantCulture);
-    private sealed record WorkItem(ExportItem Item, PartDocument Document);
 }

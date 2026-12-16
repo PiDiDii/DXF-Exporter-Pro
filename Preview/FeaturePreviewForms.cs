@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using InventorDxfExporter.Core;
 using InventorDxfExporter.UI.Forms;
 
 namespace InventorDxfExporter.Preview;
@@ -12,7 +13,7 @@ internal sealed class BulkIPropertyPreviewForm : Form
         UiStyles.Initialize(this);
 
         var toolbar = BulkIPropertyLayout.Toolbar(
-            UiStyles.CreateButton("Tải lại"), UiStyles.CreateButton("Cột hiển thị ▾"),
+            UiStyles.CreateButton("Tải lại"), UiStyles.CreateButton("Cột hiển thị ▾"), UiStyles.CreateButton("Thêm cột tùy chỉnh"),
             new TextBox { Text = "Khung" }, SampleCombo("Tất cả", "Cụm lắp ráp", "Chi tiết", "Tấm kim loại", "Thư viện"),
             UiStyles.CreateButton("Chọn hàng hiện"), UiStyles.CreateButton("Bỏ chọn tất cả"));
         toolbar.Enabled = false;
@@ -22,7 +23,7 @@ internal sealed class BulkIPropertyPreviewForm : Form
         rename.Enabled = false;
         var findReplace = BulkIPropertyLayout.FindReplace(
             new TextBox { Text = "BRACKET" }, new TextBox { Text = "BRK" },
-            SampleCombo("Mã chi tiết", "Mô tả", "Vật liệu"),
+            SampleCombo(BulkPropertyColumn.Standard.Select(p => p.Header).Append("Mã gia công (Custom)").ToArray()),
             SampleCombo("Các hàng đã tick", "Các hàng đang hiển thị (đã lọc)", "Tất cả các hàng"),
             SampleOption("Phân biệt hoa/thường"), SampleOption("Khớp toàn từ"), SampleOption("Regex"),
             UiStyles.CreateButton("Thay thế (xem trước)"), UiStyles.CreateButton("Chọn hàng khớp nội dung"));
@@ -44,13 +45,14 @@ internal sealed class BulkIPropertyPreviewForm : Form
         data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Số lượng", Width = 82 });
         data.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Bỏ qua", Width = 72 });
         data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Trạng thái đổi tên", Width = 165 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Mã chi tiết", Width = 175 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Mô tả", Width = 175 });
-        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Vật liệu", Width = 175 });
-        data.Rows.Add(false, "LV3.iam", "Cụm lắp ráp", 0, 1, false, "", "LV3", "Khung chính", "");
-        data.Rows.Add(false, "Khung.ipt", "Tấm kim loại", 1, 2, false, "", "LV3P01", "Khung", "SS400");
-        data.Rows.Add(false, "Nắp.ipt", "Tấm kim loại", 1, 1, false, "", "LV3P02", "Nắp", "SUS304");
-        data.Rows.Add(false, "TaiGa.ipt", "Chi tiết", 2, 4, false, "", "LV3T01", "Tai gá", "SS400");
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Part Number", Width = 135 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Description", Width = 140 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Material", Width = 105 });
+        data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Mã gia công (Custom)", Width = 175 });
+        data.Rows.Add(false, "LV3.iam", "Cụm lắp ráp", 0, 1, false, "", "LV3", "Khung chính", "", "");
+        data.Rows.Add(false, "Khung.ipt", "Tấm kim loại", 1, 2, false, "", "LV3P01", "Khung", "SS400", "GC01");
+        data.Rows.Add(false, "Nắp.ipt", "Tấm kim loại", 1, 1, false, "", "LV3P02", "Nắp", "SUS304", "GC02");
+        data.Rows.Add(false, "TaiGa.ipt", "Chi tiết", 2, 4, false, "", "LV3T01", "Tai gá", "SS400", "GC03");
         UiStyles.StyleGrid(data);
         foreach (DataGridViewColumn column in data.Columns)
             column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;

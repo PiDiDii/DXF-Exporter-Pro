@@ -26,28 +26,6 @@ public sealed class ExportDxfCommand
             MessageBox.Show(owner, "Xuất DXF chỉ hỗ trợ Part hoặc Assembly.", "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        IReadOnlyList<ExportItem> items;
-        IReadOnlyList<string> skippedItems;
-        IReadOnlyList<string> collectionErrors;
-        using (var scan = new OperationProgressForm("Thu thập chi tiết DXF", owner))
-        {
-            scan.Show(owner);
-            try
-            {
-                items = _services.DxfExport.CollectItems(document, out skippedItems, out collectionErrors, scan);
-                scan.MarkCompleted();
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-        }
-        if (items.Count == 0)
-        {
-            UiStyles.ShowOperationResult(owner, "Xuất DXF", "Không tìm thấy Part Sheet Metal hợp lệ.",
-                string.Join(IOEnvironment.NewLine, collectionErrors.Concat(skippedItems)));
-            return;
-        }
         var settings = _settingsStore.Load();
         using (var form = new DxfExportForm(settings))
         {
@@ -63,29 +41,20 @@ public sealed class ExportDxfCommand
             if (form.ShowDialog(owner) != DialogResult.OK) return;
             form.ApplyTo(settings); _settingsStore.Save(settings);
         }
-        IReadOnlyList<ExportItem> selectedItems;
-        using (var filter = new DxfExportFilterForm(items))
+        DxfExportBatch<PartDocument>? batch = null;
+        IReadOnlyList<ExportItem> selectedRows;
+        using (var filter = new DxfExportFilterForm(monitor =>
         {
-            if (filter.ShowDialog(owner) != DialogResult.OK) return;
-            selectedItems = filter.SelectedItems;
-        }
-        var preflight = new ExportPreflightService().Inspect(selectedItems, skippedItems, collectionErrors);
-        var warnings = preflight.Warnings.ToList();
-        foreach (var item in selectedItems)
+            batch = _services.DxfExport.ReadFilterRows(document, monitor);
+            return batch.Items;
+        }))
         {
-            if (string.IsNullOrWhiteSpace(item.Material) || item.Material == "Khong_Xac_Dinh") warnings.Add($"'{item.DetailName}' thiếu/không xác định vật liệu.");
-            if (string.IsNullOrWhiteSpace(item.Thickness) || item.Thickness == "T_Khong_Xac_Dinh") warnings.Add($"'{item.DetailName}' thiếu/không xác định độ dày.");
-        }
-        var duplicateFiles = selectedItems.GroupBy(item => IOPath.Combine(settings.OutputRoot, FileNameBuilder.CleanName(item.Material),
-                FileNameBuilder.CleanName(item.Thickness), FileNameBuilder.BuildFileName(item.Thickness, item.Quantity, item.Material, item.PartNumber ?? item.DetailName)),
-                StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1).Select(group => group.Key).ToArray();
-        warnings.AddRange(duplicateFiles.Select(path => "Trùng tên file DXF dự kiến: " + path));
-        preflight = preflight with { Warnings = warnings.Distinct(StringComparer.OrdinalIgnoreCase).ToArray() };
-        if (preflight.Warnings.Count > 0 || preflight.UncheckedChecks.Count > 0)
-        {
-            using var review = new PreflightReviewForm(preflight);
-            if (review.ShowDialog(owner) != DialogResult.OK) return;
+            var choice = filter.ShowDialog(owner);
+            if (choice == DialogResult.Abort && batch is not null)
+                UiStyles.ShowOperationResult(owner, "Xuất DXF", "Không tìm thấy Part Sheet Metal hợp lệ.",
+                    string.Join(IOEnvironment.NewLine, batch.Errors.Concat(batch.Skipped)));
+            if (choice != DialogResult.OK || batch is null) return;
+            selectedRows = filter.SelectedItems;
         }
 
         OperationResult result;
@@ -94,8 +63,17 @@ public sealed class ExportDxfCommand
             progress.Show(owner); progress.Refresh();
             try
             {
-                result = _services.DxfExport.Export(document, settings, progress,
-                    selectedItems.Select(item => item.DocumentPath).ToArray());
+                var selectedItems = _services.DxfExport.PrepareSelection(batch, selectedRows, progress);
+                var preflight = InspectSelection(selectedItems, batch.Skipped, batch.Errors, settings);
+                if (preflight.Warnings.Count > 0 || preflight.UncheckedChecks.Count > 0)
+                {
+                    progress.Hide();
+                    using var review = new PreflightReviewForm(preflight);
+                    if (review.ShowDialog(owner) != DialogResult.OK) return;
+                    progress.Show(owner);
+                }
+                result = _services.DxfExport.ExportPrepared(document, settings, progress, batch);
+                progress.MarkCompleted();
             }
             catch (OperationCanceledException)
             {
@@ -115,5 +93,24 @@ public sealed class ExportDxfCommand
         UiStyles.ShowOperationResult(owner, "Kết quả xuất DXF",
             $"Đã xuất: {result.Success}   ·   Bỏ qua: {result.Skipped}   ·   Lỗi: {result.Errors}",
             string.Join(IOEnvironment.NewLine, result.Messages), settings.OutputRoot);
+    }
+
+    private static ExportPreflightResult InspectSelection(
+        IReadOnlyList<ExportItem> selectedItems, IReadOnlyList<string> skippedItems,
+        IReadOnlyList<string> collectionErrors, ExportSettings settings)
+    {
+        var preflight = new ExportPreflightService().Inspect(selectedItems, skippedItems, collectionErrors);
+        var warnings = preflight.Warnings.ToList();
+        foreach (var item in selectedItems)
+        {
+            if (string.IsNullOrWhiteSpace(item.Material) || item.Material == "Khong_Xac_Dinh") warnings.Add($"'{item.DetailName}' thiếu/không xác định vật liệu.");
+            if (string.IsNullOrWhiteSpace(item.Thickness) || item.Thickness == "T_Khong_Xac_Dinh") warnings.Add($"'{item.DetailName}' thiếu/không xác định độ dày.");
+        }
+        var duplicateFiles = selectedItems.GroupBy(item => IOPath.Combine(settings.OutputRoot, FileNameBuilder.CleanName(item.Material),
+                FileNameBuilder.CleanName(item.Thickness), FileNameBuilder.BuildFileName(item.Thickness, item.Quantity, item.Material, item.PartNumber ?? item.DetailName)),
+                StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToArray();
+        warnings.AddRange(duplicateFiles.Select(path => "Trùng tên file DXF dự kiến: " + path));
+        return preflight with { Warnings = warnings.Distinct(StringComparer.OrdinalIgnoreCase).ToArray() };
     }
 }

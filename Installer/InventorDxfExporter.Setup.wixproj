@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Package</OutputType>
     <OutputName>InventorDxfExporter-Setup</OutputName>
-    <DefineConstants>PayloadDir=$(PayloadDir);ProductVersion=$(ProductVersion)</DefineConstants>
+    <DefineConstants>PayloadDir=$(PayloadDir);ProductVersion=$(ProductVersion);PackageDate=$(PackageDate)</DefineConstants>
     <!-- The add-in manifest stays in Inventor's Add-ins folder; binaries use the chosen install folder. -->
     <SuppressIces>ICE91</SuppressIces>
   </PropertyGroup>

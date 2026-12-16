@@ -24,7 +24,7 @@ public sealed class PartInfoServiceImplementation : IPartInfoService
             GetMaterial(part));
     }
 
-    private static string GetPartNumber(PartDocument part)
+    internal static string GetPartNumber(PartDocument part)
     {
         try
         {

@@ -1,4 +1,5 @@
 using Inventor;
+using InventorDxfExporter.Core;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -44,29 +45,11 @@ public sealed class BulkIPropertyForm : Form
     private readonly WinFormsTextBox _log = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
     private readonly Label _status = new() { AutoSize = true };
 
-    private readonly IReadOnlyList<PropertyDefinition> _properties =
-    [
-        new("PartNumber", "Design Tracking Properties", "Part Number", "Mã chi tiết"),
-        new("Description", "Design Tracking Properties", "Description", "Mô tả"),
-        new("StockNumber", "Design Tracking Properties", "Stock Number", "Mã kho"),
-        new("Vendor", "Design Tracking Properties", "Vendor", "Nhà cung cấp"),
-        new("RevisionNumber", "Design Tracking Properties", "Revision Number", "Lần sửa đổi"),
-        new("Material", "Design Tracking Properties", "Material", "Vật liệu"),
-        new("Designer", "Design Tracking Properties", "Designer", "Người thiết kế"),
-        new("Project", "Design Tracking Properties", "Project", "Dự án"),
-        new("CostCenter", "Design Tracking Properties", "Cost Center", "Trung tâm chi phí"),
-        new("Title", "Inventor Summary Information", "Title", "Tiêu đề"),
-        new("Subject", "Inventor Summary Information", "Subject", "Chủ đề"),
-        new("Author", "Inventor Summary Information", "Author", "Tác giả"),
-        new("Comments", "Inventor Summary Information", "Comments", "Ghi chú"),
-        new("Keywords", "Inventor Summary Information", "Keywords", "Từ khóa"),
-        new("Manager", "Document Summary Information", "Manager", "Quản lý"),
-        new("Company", "Document Summary Information", "Company", "Công ty"),
-        new("Thickness", "", "Thickness", "Độ dày (mm)", true)
-    ];
+    private readonly List<BulkPropertyColumn> _properties = [.. BulkPropertyColumn.Standard];
+    private readonly Dictionary<string, BulkPropertyColumn> _custom = new(StringComparer.OrdinalIgnoreCase);
 
-    private sealed record DocumentRow(Document Document, string FullName, string Kind, int Quantity, int Level, bool IsLibrary);
-    private sealed record PropertyDefinition(string Key, string PropertySetName, string PropertyName, string Header, bool ReadOnly = false);
+    private sealed record DocumentRow(Document Document, string FullName, bool IsLibrary, bool CustomLoaded);
+    private sealed record LoadedValue(string Name, object Value);
 
     public BulkIPropertyForm(InventorApplication application)
     {
@@ -91,22 +74,7 @@ public sealed class BulkIPropertyForm : Form
         _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Skip", HeaderText = "Bỏ qua", Width = 62 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Trạng thái đổi tên", Width = 140, ReadOnly = true });
         foreach (var property in _properties)
-        {
-            _grid.Columns.Add(new DataGridViewTextBoxColumn
-            {
-                Name = property.Key,
-                HeaderText = property.Header,
-                Width = property.Key switch
-                {
-                    "PartNumber" => 150,
-                    "Description" => 170,
-                    "Material" => 110,
-                    _ => 145
-                },
-                ReadOnly = property.ReadOnly,
-                Visible = property.Key is "PartNumber" or "Description" or "Material"
-            });
-        }
+            AddPropertyColumn(property);
         UiStyles.StyleGrid(_grid);
         foreach (DataGridViewColumn column in _grid.Columns)
             column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
@@ -117,12 +85,58 @@ public sealed class BulkIPropertyForm : Form
         }
     }
 
+    private void AddPropertyColumn(BulkPropertyColumn property)
+    {
+        var column = new DataGridViewTextBoxColumn
+        {
+            Name = property.Key,
+            HeaderText = property.Header,
+            ToolTipText = property.ReadOnly ? property.Header + " (chỉ đọc)" : property.Header,
+            Width = property.Key switch
+            {
+                "PartNumber" => 150,
+                "Description" => 170,
+                "Material" => 110,
+                _ => property.IsCustom ? Math.Clamp(TextRenderer.MeasureText(property.Header, UiStyles.SemiboldFont).Width + 40, 155, 330) : 145
+            },
+            ReadOnly = property.ReadOnly,
+            Visible = property.Key is "PartNumber" or "Description" or "Material"
+        };
+        column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+        _grid.Columns.Add(column);
+        _targetProperty.Items.Add(property);
+    }
+
+    private BulkPropertyColumn EnsureCustomColumn(string name)
+    {
+        if (_custom.TryGetValue(name, out var existing)) return existing;
+        var property = BulkPropertyColumn.Custom(name);
+        _custom.Add(name, property);
+        _properties.Add(property);
+        AddPropertyColumn(property);
+        return property;
+    }
+
+    private void AddCustomColumn()
+    {
+        var name = BulkIPropertyLayout.PromptCustomName(this);
+        if (name is null) return;
+        var property = EnsureCustomColumn(name);
+        var column = _grid.Columns[property.Key]!;
+        column.Visible = true;
+        _targetProperty.SelectedItem = property;
+        _grid.FirstDisplayedScrollingColumnIndex = column.Index;
+        Log($"Đang hiển thị {property.Header}. Nhập giá trị và chọn các hàng cần ghi trước khi áp dụng.");
+    }
+
     private void BuildUi()
     {
         var reload = UiStyles.CreateButton("Tải lại");
         reload.Click += (_, _) => Reload();
         var columns = UiStyles.CreateButton("Cột hiển thị ▾");
         columns.Click += (_, _) => ChooseVisibleColumns();
+        var addCustom = UiStyles.CreateButton("Thêm cột tùy chỉnh");
+        addCustom.Click += (_, _) => AddCustomColumn();
         var selectVisible = UiStyles.CreateButton("Chọn hàng hiện");
         selectVisible.Click += (_, _) => SetVisibleChecked(true);
         var clearSelection = UiStyles.CreateButton("Bỏ chọn tất cả");
@@ -133,8 +147,6 @@ public sealed class BulkIPropertyForm : Form
         _kindFilter.SelectedIndexChanged += (_, _) => ApplyFilters();
         _filter.TextChanged += (_, _) => ApplyFilters();
 
-        foreach (var property in _properties)
-            _targetProperty.Items.Add(property.Header);
         _targetProperty.SelectedIndex = 0;
         _scope.Items.AddRange(["Các hàng đã tick", "Các hàng đang hiển thị (đã lọc)", "Tất cả các hàng"]);
         _scope.SelectedIndex = 1;
@@ -142,15 +154,15 @@ public sealed class BulkIPropertyForm : Form
         var previewPartNumbers = UiStyles.CreateButton("Xem trước");
         previewPartNumbers.Click += (_, _) => PreviewHierarchicalPartNumbers();
         var replacePreview = UiStyles.CreateButton("Thay thế (xem trước)");
-        replacePreview.Click += (_, _) => ReplacePreview();
+        replacePreview.Click += (_, _) => FindInColumn(replace: true);
         var tickMatches = UiStyles.CreateButton("Chọn hàng khớp nội dung");
-        tickMatches.Click += (_, _) => TickMatches();
+        tickMatches.Click += (_, _) => FindInColumn(replace: false);
 
         var apply = UiStyles.CreateButton("Áp dụng thay đổi", primary: true);
         apply.Click += (_, _) => ApplyChanges();
 
         BulkIPropertyLayout.Build(this,
-            BulkIPropertyLayout.Toolbar(reload, columns, _filter, _kindFilter, selectVisible, clearSelection),
+            BulkIPropertyLayout.Toolbar(reload, columns, addCustom, _filter, _kindFilter, selectVisible, clearSelection),
             BulkIPropertyLayout.Rename(_prefix, _digits, _overwritePartNumber, previewPartNumbers),
             BulkIPropertyLayout.FindReplace(_find, _replace, _targetProperty, _scope,
                 _caseSensitive, _wholeWord, _regex, replacePreview, tickMatches),
@@ -173,23 +185,75 @@ public sealed class BulkIPropertyForm : Form
             var isLibrary = IsLibrary(fullName);
             var rowIndex = _grid.Rows.Add();
             var row = _grid.Rows[rowIndex];
-            row.Tag = new DocumentRow(document, fullName, kind, counts[fullName], levels[fullName], isLibrary);
             row.Cells["Checked"].Value = false;
             row.Cells["File"].Value = IOPath.GetFileName(fullName);
             row.Cells["Kind"].Value = isLibrary ? kind + " (Thư viện)" : kind;
             row.Cells["Level"].Value = levels[fullName];
             row.Cells["Quantity"].Value = counts[fullName];
-            foreach (var property in _properties)
-                row.Cells[property.Key].Value = ReadProperty(document, property);
+            foreach (var property in BulkPropertyColumn.Standard)
+            {
+                var cell = row.Cells[property.Key];
+                try
+                {
+                    var value = property.Key == "Thickness"
+                        ? ReadThickness(document)
+                        : StandardProperty(document, property).Value;
+                    SetLoadedValue(cell, property.Name, value);
+                }
+                catch (Exception ex)
+                {
+                    cell.ReadOnly = true;
+                    cell.ErrorText = ex.Message;
+                    Log($"Không đọc được {IOPath.GetFileName(fullName)} [{property.Header}]. {ex.Message}");
+                }
+            }
+            row.Tag = new DocumentRow(document, fullName, isLibrary, LoadCustomProperties(document, row));
         }
+        ApplyFilters();
         _status.Text = "Đã tải " + _grid.Rows.Count + " file.";
-        Log("Đã tải " + _grid.Rows.Count + " file từ " + IOPath.GetFileName(_assembly.FullFileName));
+        Log($"Đã tải {_grid.Rows.Count} file từ {IOPath.GetFileName(order[0])}. Có {_custom.Count} cột tùy chỉnh trong “Cột hiển thị”.");
+    }
+
+    private bool LoadCustomProperties(Document document, DataGridViewRow row)
+    {
+        try
+        {
+            var set = document.PropertySets[BulkPropertyColumn.CustomSet];
+            int count = set.Count;
+            for (int i = 1; i <= count; i++)
+            {
+                var property = set[i];
+                var name = property.Name;
+                var column = EnsureCustomColumn(name);
+                SetLoadedValue(row.Cells[column.Key], name, property.Value);
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log($"Không đọc đủ Custom iProperties của {row.Cells["File"].Value}. Tạm ngừng ghi cột tùy chỉnh cho file này. {ex.Message}");
+            return false;
+        }
+    }
+
+    private static void SetLoadedValue(DataGridViewCell cell, string name, object? value)
+    {
+        cell.Tag = new LoadedValue(name, value ?? string.Empty);
+        cell.Value = Convert.ToString(value, CultureInfo.CurrentCulture);
+    }
+
+    private static string DocumentKey(Document document)
+    {
+        var fullName = document.FullDocumentName;
+        return string.IsNullOrWhiteSpace(fullName)
+            ? $"{document.InternalName}\\{document.DisplayName} (chưa lưu)"
+            : fullName;
     }
 
     private static void AddDocument(Document document, Dictionary<string, int> counts, Dictionary<string, Document> documents,
         Dictionary<string, int> levels, List<string> order, int level)
     {
-        var fullName = document.FullDocumentName;
+        var fullName = DocumentKey(document);
         counts[fullName] = 1;
         documents[fullName] = document;
         levels[fullName] = level;
@@ -205,7 +269,7 @@ public sealed class BulkIPropertyForm : Form
             try
             {
                 if (occurrence.Definition.Document is not Document document) continue;
-                var fullName = document.FullDocumentName;
+                var fullName = DocumentKey(document);
                 if (counts.TryGetValue(fullName, out var count)) counts[fullName] = count + 1;
                 else
                 {
@@ -217,7 +281,7 @@ public sealed class BulkIPropertyForm : Form
                 if (document is AssemblyDocument assembly)
                     Walk(assembly.ComponentDefinition, counts, documents, levels, order, level + 1);
             }
-            catch (COMException) { }
+            catch (COMException ex) { Log($"Không đọc được thành phần ở bậc {level}. {ex.Message}"); }
         }
     }
 
@@ -234,49 +298,52 @@ public sealed class BulkIPropertyForm : Form
         fullName.Contains("Content Center Files", StringComparison.OrdinalIgnoreCase)
         || fullName.Contains("Library", StringComparison.OrdinalIgnoreCase);
 
-    private static string ReadProperty(Document document, PropertyDefinition property)
+    private static string ReadThickness(Document document)
     {
-        if (property.ReadOnly)
-        {
-            try
-            {
-                if (property.Key == "Thickness" && document is PartDocument part
-                    && part.ComponentDefinition is SheetMetalComponentDefinition sheet)
-                    return Math.Round(Convert.ToDouble(sheet.Thickness.Value, CultureInfo.InvariantCulture) * 10.0, 3)
-                        .ToString("0.###", CultureInfo.InvariantCulture);
-            }
-            catch { }
+        if (document is not PartDocument part || part.ComponentDefinition is not SheetMetalComponentDefinition sheet)
             return string.Empty;
-        }
-        try
-        {
-            var setName = property.PropertySetName == "Document Summary Information"
-                ? "Inventor Document Summary Information" : property.PropertySetName;
-            return document.PropertySets[setName][property.PropertyName].Value?.ToString() ?? string.Empty;
-        }
-        catch { return string.Empty; }
+        return Math.Round(Convert.ToDouble(sheet.Thickness.Value, CultureInfo.InvariantCulture) * 10.0, 3)
+            .ToString("0.###", CultureInfo.InvariantCulture);
     }
 
-    private static void SetProperty(Document document, PropertyDefinition property, string value)
+    private static Property StandardProperty(Document document, BulkPropertyColumn column)
     {
-        var setName = property.PropertySetName == "Document Summary Information"
-            ? "Inventor Document Summary Information" : property.PropertySetName;
-        var set = document.PropertySets[setName];
-        Property? existing = null;
-        try { existing = set[property.PropertyName]; } catch { }
-        if (existing is null)
+        var set = document.PropertySets[column.SetName];
+        return column.Key == "RevisionNumber"
+            ? set.ItemByPropId[(int)PropertiesForSummaryInformationEnum.kRevisionSummaryInformation]
+            : set[column.Name];
+    }
+
+    private static void WriteProperty(DocumentRow row, BulkPropertyColumn column, DataGridViewCell cell, string text)
+    {
+        if (!row.Document.IsModifiable)
+            throw new InvalidOperationException("Tài liệu hiện không cho phép chỉnh sửa.");
+        if (column.IsCustom && !row.CustomLoaded)
+            throw new InvalidOperationException("Hãy tải lại danh sách để kiểm tra các thuộc tính tùy chỉnh.");
+
+        // A missing cell is different from a property that exists with an empty value.
+        var original = cell.Tag as LoadedValue;
+        if (column.IsCustom && original is null)
         {
-            if (property.PropertySetName == "Inventor User Defined Properties")
-                set.Add(value, property.PropertyName);
-            else
-                throw new InvalidOperationException("Không tìm thấy iProperty '" + property.PropertyName + "'");
+            var created = row.Document.PropertySets[column.SetName].Add(text, column.Name);
+            SetLoadedValue(cell, column.Name, created.Value);
+            return;
         }
-        else existing.Value = value;
+        if (original is null) throw new InvalidOperationException("Chưa đọc được giá trị ban đầu.");
+        var property = column.IsCustom
+            ? row.Document.PropertySets[column.SetName][original.Name]
+            : StandardProperty(row.Document, column);
+        if (!Equals(property.Value ?? string.Empty, original.Value))
+            throw new InvalidOperationException("Giá trị trong Inventor đã thay đổi. Hãy tải lại trước khi ghi.");
+        property.Value = column.IsCustom
+            ? BulkPropertyColumn.ParseCustomValue(text, original.Value, CultureInfo.CurrentCulture)
+            : text;
+        SetLoadedValue(cell, original.Name, property.Value);
     }
 
     private void ApplyChanges()
     {
-        _grid.EndEdit();
+        if (!_grid.EndEdit()) return;
         if (MessageBox.Show(this, "Ghi các thay đổi iProperty vào các file?", "Áp dụng",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         var changed = 0;
@@ -286,38 +353,43 @@ public sealed class BulkIPropertyForm : Form
         {
             if (row.Tag is not DocumentRow documentRow || Convert.ToBoolean(row.Cells["Checked"].Value ?? false) == false)
                 continue;
+            if (row.Cells["Skip"].Value is true || (documentRow.IsLibrary && !_includeLibrary.Checked))
+            {
+                skipped++;
+                continue;
+            }
+            var before = changed;
             foreach (var property in _properties)
             {
                 if (property.ReadOnly) continue;
                 var cell = row.Cells[property.Key];
-                var original = ReadProperty(documentRow.Document, property);
-                var newValue = Convert.ToString(cell.Value, CultureInfo.InvariantCulture) ?? string.Empty;
-                if (string.Equals(original, newValue, StringComparison.Ordinal)) continue;
-                if (documentRow.IsLibrary && !_includeLibrary.Checked)
-                {
-                    skipped++;
-                    continue;
-                }
+                if (cell.ReadOnly) continue;
+                var original = cell.Tag as LoadedValue;
+                var newValue = Convert.ToString(cell.Value, CultureInfo.CurrentCulture) ?? string.Empty;
+                if (original is null && string.IsNullOrWhiteSpace(newValue)) continue;
+                if (newValue == Convert.ToString(original?.Value, CultureInfo.CurrentCulture)) continue;
                 try
                 {
-                    SetProperty(documentRow.Document, property, newValue);
+                    WriteProperty(documentRow, property, cell, newValue);
                     changed++;
                     Log("THÀNH CÔNG  " + IOPath.GetFileName(documentRow.FullName) + " [" + property.Header + "]");
-                    cell.Tag = newValue;
+                    cell.Style.BackColor = DrawingColor.Empty;
+                    cell.ErrorText = string.Empty;
                 }
                 catch (Exception ex)
                 {
                     failed++;
+                    cell.ErrorText = ex.Message;
                     Log("LỖI  " + IOPath.GetFileName(documentRow.FullName) + " [" + property.Header + "]: " + ex.Message);
                 }
             }
-            if (_save.Checked)
+            if (_save.Checked && changed > before)
             {
                 try { documentRow.Document.Save(); } catch (Exception ex) { failed++; Log("LỖI lưu: " + ex.Message); }
             }
         }
         if (_browserName.Checked) RenameBrowserNames();
-        try { _assembly.Update(); } catch { }
+        try { _assembly.Update(); } catch (Exception ex) { failed++; Log("Lỗi cập nhật cụm lắp ráp. " + ex.Message); }
         _status.Text = "HOÀN TẤT: " + changed + " đã ghi, " + failed + " lỗi, " + skipped + " bỏ qua.";
     }
 
@@ -340,7 +412,7 @@ public sealed class BulkIPropertyForm : Form
                 try
                 {
                     if (occurrence.Definition.Document is not Document child) continue;
-                    if (!partNumbers.TryGetValue(child.FullDocumentName, out var partNumber)) continue;
+                    if (!partNumbers.TryGetValue(DocumentKey(child), out var partNumber)) continue;
                     var key = IOPath.GetFileName(documentRow.FullName) + "|" + partNumber;
                     counters[key] = counters.TryGetValue(key, out var count) ? count + 1 : 1;
                     occurrence.Name = partNumber + ":" + counters[key];
@@ -350,46 +422,64 @@ public sealed class BulkIPropertyForm : Form
         }
     }
 
-    private void ReplacePreview()
+    private void FindInColumn(bool replace)
     {
         if (string.IsNullOrWhiteSpace(_find.Text))
         {
-            MessageBox.Show(this, "Hay nhap chuoi can tim.", "Tim va thay the",
+            MessageBox.Show(this, "Hãy nhập chuỗi cần tìm.", "Tìm và thay thế",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        var property = _properties.First(item => item.Header == Convert.ToString(_targetProperty.SelectedItem));
-        foreach (DataGridViewRow row in _grid.Rows)
+        if (_targetProperty.SelectedItem is not BulkPropertyColumn property) return;
+        if (replace && property.ReadOnly)
         {
-            if (!ScopeContains(row)) continue;
-            var cell = row.Cells[property.Key];
-            var value = Convert.ToString(cell.Value, CultureInfo.InvariantCulture) ?? string.Empty;
-            var replaced = ReplaceText(value);
-            if (!string.Equals(value, replaced, StringComparison.Ordinal))
+            MessageBox.Show(this, $"Cột {property.Header} chỉ cho phép đọc.", "Tìm và thay thế",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var pattern = _regex.Checked ? _find.Text : Regex.Escape(_find.Text);
+        if (_wholeWord.Checked && !_regex.Checked) pattern = @"(?<!\w)" + pattern + @"(?!\w)";
+        var options = _caseSensitive.Checked ? RegexOptions.None : RegexOptions.IgnoreCase;
+        var matches = new List<(DataGridViewRow Row, string Value)>();
+        try
+        {
+            var search = new Regex(pattern, options, TimeSpan.FromMilliseconds(250));
+            foreach (DataGridViewRow row in _grid.Rows)
             {
-                cell.Value = replaced;
-                cell.Style.BackColor = DrawingColor.FromArgb(255, 246, 204);
+                if (!ScopeContains(row)) continue;
+                var cell = row.Cells[property.Key];
+                if (replace && cell.ReadOnly) continue;
+                var value = Convert.ToString(cell.Value, CultureInfo.CurrentCulture) ?? string.Empty;
+                if (!replace)
+                {
+                    if (search.IsMatch(value)) matches.Add((row, value));
+                    continue;
+                }
+                var replaced = _regex.Checked
+                    ? search.Replace(value, _replace.Text)
+                    : search.Replace(value, _ => _replace.Text);
+                if (value != replaced) matches.Add((row, replaced));
             }
         }
-    }
-
-    private string ReplaceText(string value)
-    {
-        if (_regex.Checked)
+        catch (Exception ex) when (ex is ArgumentException or RegexMatchTimeoutException)
         {
-            var options = _caseSensitive.Checked ? RegexOptions.None : RegexOptions.IgnoreCase;
-            return Regex.Replace(value, _find.Text, _replace.Text, options);
+            MessageBox.Show(this, "Biểu thức tìm kiếm không hợp lệ hoặc mất quá nhiều thời gian. Hãy kiểm tra lại.",
+                "Tìm và thay thế", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
         }
-        var comparison = _caseSensitive.Checked ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        var index = value.IndexOf(_find.Text, comparison);
-        if (index < 0) return value;
-        if (_wholeWord.Checked)
+        _grid.Columns[property.Key]!.Visible = true;
+        foreach (var (row, value) in matches)
         {
-            var pattern = @"(^|\W)" + Regex.Escape(_find.Text) + @"($|\W)";
-            var options = _caseSensitive.Checked ? RegexOptions.None : RegexOptions.IgnoreCase;
-            return Regex.Replace(value, pattern, m => m.Value.Replace(_find.Text, _replace.Text), options);
+            if (!replace)
+            {
+                row.Cells["Checked"].Value = true;
+                continue;
+            }
+            var cell = row.Cells[property.Key];
+            cell.Value = value;
+            cell.Style.BackColor = DrawingColor.FromArgb(255, 246, 204);
         }
-        return value[..index] + _replace.Text + value[(index + _find.Text.Length)..];
+        _status.Text = replace ? $"Đã xem trước {matches.Count} thay đổi." : $"Tìm thấy {matches.Count} hàng khớp.";
     }
 
     private void PreviewHierarchicalPartNumbers()
@@ -426,24 +516,6 @@ public sealed class BulkIPropertyForm : Form
         };
     }
 
-    private void TickMatches()
-    {
-        if (string.IsNullOrWhiteSpace(_find.Text)) return;
-        foreach (DataGridViewRow row in _grid.Rows)
-        {
-            if (!row.Visible) continue;
-            foreach (DataGridViewCell cell in row.Cells)
-            {
-                var text = Convert.ToString(cell.Value, CultureInfo.InvariantCulture) ?? string.Empty;
-                if (text.IndexOf(_find.Text, _caseSensitive.Checked ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    row.Cells["Checked"].Value = true;
-                    break;
-                }
-            }
-        }
-    }
-
     private void SetVisibleChecked(bool value)
     {
         foreach (DataGridViewRow row in _grid.Rows)
@@ -477,17 +549,20 @@ public sealed class BulkIPropertyForm : Form
         {
             Text = "Cột hiển thị",
             StartPosition = FormStartPosition.CenterParent,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
+            FormBorderStyle = FormBorderStyle.Sizable,
             MinimizeBox = false,
             MaximizeBox = false,
-            Size = new Size(360, 420)
+            ShowInTaskbar = false,
+            MinimumSize = new Size(350, 320),
+            ClientSize = new Size(450, 460)
         };
-        var panel = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true };
-        foreach (DataGridViewColumn column in _grid.Columns)
+        UiStyles.Initialize(dialog);
+        var panel = new CheckedListBox
         {
-            if (column.Index >= 7)
-                panel.Items.Add(column.HeaderText, column.Visible);
-        }
+            Dock = DockStyle.Fill, CheckOnClick = true, HorizontalScrollbar = true, IntegralHeight = false
+        };
+        foreach (var property in _properties)
+            panel.Items.Add(property, _grid.Columns[property.Key]!.Visible);
         var ok = UiStyles.CreateButton("Đóng", primary: true);
         ok.DialogResult = DialogResult.OK;
         var footer = UiStyles.CreateFooter(ok);
@@ -495,13 +570,13 @@ public sealed class BulkIPropertyForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
         root.Controls.Add(panel, 0, 0); root.Controls.Add(footer, 0, 1);
         dialog.Controls.Add(root);
+        dialog.AcceptButton = ok;
         if (dialog.ShowDialog(this) == DialogResult.OK)
         {
             for (var i = 0; i < panel.Items.Count; i++)
             {
-                var header = Convert.ToString(panel.Items[i]);
-                var column = _grid.Columns.Cast<DataGridViewColumn>().FirstOrDefault(c => c.HeaderText == header);
-                if (column is not null) column.Visible = panel.GetItemChecked(i);
+                var property = (BulkPropertyColumn)panel.Items[i];
+                _grid.Columns[property.Key]!.Visible = panel.GetItemChecked(i);
             }
         }
     }

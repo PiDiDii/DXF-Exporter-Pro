@@ -73,7 +73,11 @@ public sealed class ExportBomCommand
                 }
 
                 path = _services.Bom.Export(items, bomSettings,
-                    BomServiceImplementation.GetProjectName(document), progress);
+                    BomServiceImplementation.GetProjectName(document), progress,
+                    existingPath => MessageBox.Show(progress,
+                        $"Tệp BOM đã tồn tại.\r\n\r\n{existingPath}\r\n\r\nBạn có muốn ghi đè tệp này không?",
+                        "Xác nhận ghi đè BOM", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                        MessageBoxDefaultButton.Button2) == DialogResult.Yes);
                 progress.MarkCompleted();
             }
             catch (OperationCanceledException)

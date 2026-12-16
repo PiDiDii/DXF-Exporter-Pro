@@ -1,6 +1,8 @@
 # BOM service integration
 
-`Services/BomServiceImplementation.cs` implements `IBomService.Export(IReadOnlyCollection<ExportItem>, BomExportSettings, string, IOperationMonitor?)` using ClosedXML. It writes into a new workbook copied from the user's `.xlsx` template, using the first worksheet, configured start row, column mappings, and optional title-cell mappings for project name and export date. Unmapped cells and other worksheets remain unchanged.
+`Services/BomServiceImplementation.cs` implements `IBomService.Export(IReadOnlyCollection<ExportItem>, BomExportSettings, string, IOperationMonitor?, Func<string, bool>?)` using ClosedXML. It writes into a new workbook copied from the user's `.xlsx` template, using the first worksheet, configured start row, column mappings, and optional title-cell mappings for project name and export date. Unmapped cells and other worksheets remain unchanged.
+
+The output name is `BOM_<document stem>_dd-MM-yy.xlsx`, for example `BOM_LV5.2_16-12-26.xlsx`. If the output exists, the writer requires an affirmative response from the optional `confirmOverwrite` callback. It rejects a destination that matches the template. It writes a temporary workbook in the output directory and moves it into place after a successful save and a final cancellation check.
 
 The service receives grouped `ExportItem` rows from `DxfExportServiceImplementation.CollectItems`. Both collection and row preparation report progress through `IOperationMonitor` and observe cancellation between items. If the image column is enabled, it reuses an already-open part where possible; otherwise it opens the referenced file invisibly and closes only that document after reading its thumbnail. The table values come from the collected `ExportItem`; dimensions are emitted as `length x width x thickness`, without `mm`, using a comma for decimal fractions. Per-row errors are available through `BomServiceImplementation.Errors`.
 

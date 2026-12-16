@@ -9,7 +9,7 @@ internal static class BulkIPropertyLayout
         DataGridView grid, TextBox log, Control actions)
     {
         form.MinimumSize = new Size(950, 590);
-        form.ClientSize = new Size(1180, 680);
+        form.ClientSize = new Size(1240, 680);
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -50,13 +50,56 @@ internal static class BulkIPropertyLayout
         form.Controls.Add(root);
     }
 
-    public static Control Toolbar(Button reload, Button columns, TextBox filter, ComboBox kind,
+    public static Control Toolbar(Button reload, Button columns, Button addCustom, TextBox filter, ComboBox kind,
         Button selectVisible, Button clearSelection)
     {
         filter.Width = 145;
         kind.Width = 135;
-        return Flow(reload, columns, LabeledField("Lọc", filter), LabeledField("Loại", kind),
+        return Flow(reload, columns, addCustom, LabeledField("Lọc", filter), LabeledField("Loại", kind),
             selectVisible, clearSelection);
+    }
+
+    public static string? PromptCustomName(IWin32Window owner)
+    {
+        using var dialog = new Form
+        {
+            Text = "Thêm cột tùy chỉnh",
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            ClientSize = new Size(450, 180)
+        };
+        UiStyles.Initialize(dialog);
+        var name = new TextBox
+        {
+            Dock = DockStyle.Top, AccessibleName = "Tên Custom iProperty",
+            PlaceholderText = "Ví dụ: Mã gia công"
+        };
+        var add = UiStyles.CreateButton("Thêm cột", primary: true);
+        add.DialogResult = DialogResult.OK;
+        add.Enabled = false;
+        name.TextChanged += (_, _) => add.Enabled = !string.IsNullOrWhiteSpace(name.Text);
+        var cancel = UiStyles.CreateButton("Hủy");
+        cancel.DialogResult = DialogResult.Cancel;
+        var content = CreateTable(1, 3);
+        content.Padding = new Padding(12, 8, 12, 4);
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        content.Controls.Add(UiStyles.CreateFieldLabel("Tên Custom iProperty"), 0, 0);
+        content.Controls.Add(name, 0, 1);
+        var hint = UiStyles.CreateMutedLabel("Tên đã có sẽ mở cột hiện tại. Để tạo thuộc tính mới, nhập giá trị vào bảng, chọn hàng rồi bấm “Áp dụng thay đổi”.");
+        hint.MaximumSize = new Size(410, 0);
+        content.Controls.Add(hint, 0, 2);
+        var footer = UiStyles.CreateFooter(add, cancel);
+        footer.Dock = DockStyle.Bottom;
+        footer.Height = 58;
+        dialog.Controls.Add(content);
+        dialog.Controls.Add(footer);
+        dialog.AcceptButton = add;
+        dialog.CancelButton = cancel;
+        dialog.ActiveControl = name;
+        return dialog.ShowDialog(owner) == DialogResult.OK ? name.Text.Trim() : null;
     }
 
     public static Control Rename(TextBox prefix, NumericUpDown digits, CheckBox overwrite, Button preview)

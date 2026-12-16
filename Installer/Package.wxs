@@ -1,56 +1,63 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <?define Author="PiDiDii" ?>
   <Package
     Name="Inventor DXF Exporter Pro"
-    Manufacturer="PiDiDii"
+    Manufacturer="$(var.Author)"
     Version="$(var.ProductVersion)"
+    Language="1066"
+    Codepage="65001"
     UpgradeCode="{C95E6FF4-13D3-4AD4-85C4-09F929F2244E}"
     Scope="perUser"
     InstallerVersion="500">
-    <MajorUpgrade
-      DowngradeErrorMessage="A newer version of Inventor DXF Exporter Pro is already installed." />
+    <SummaryInformation Codepage="1258" Description="Inventor DXF Exporter Pro $(var.ProductVersion) | $(var.PackageDate)"
+                        Keywords="Inventor, DXF, $(var.Author)" />
+    <MajorUpgrade IgnoreLanguage="yes"
+      DowngradeErrorMessage="Máy đã có phiên bản Inventor DXF Exporter Pro mới hơn. Hãy dùng bộ cài của phiên bản đó." />
     <MediaTemplate EmbedCab="yes" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)Banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)Dialog.bmp" />
+    <Property Id="PackageDate" Value="$(var.PackageDate)" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
-    <Property Id="ARPCONTACT" Value="PiDiDii" />
-    <Property Id="ARPCOMMENTS" Value="Author: PiDiDii. Basic user guide is included." />
+    <Property Id="ARPCONTACT" Value="$(var.Author)" />
+    <Property Id="ARPCOMMENTS" Value="Phiên bản $(var.ProductVersion) • Ngày đóng gói $(var.PackageDate) • Tác giả $(var.Author)" />
+
+    <!-- Keep the user's chosen path when repairing or upgrading this per-user install. -->
+    <Property Id="PREVIOUSFOLDER">
+      <RegistrySearch Id="FindInstallFolder" Root="HKCU" Key="Software\PiDiDii\InventorDxfExporter" Name="InstallFolder" Type="raw" />
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Value="[PREVIOUSFOLDER]" After="AppSearch" Sequence="first"
+                 Condition="PREVIOUSFOLDER AND NOT INSTALLFOLDER AND (Installed OR WIX_UPGRADE_DETECTED)" />
     <UI Id="DxfExporterUI">
-      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
-      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
-      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" Bold="yes" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes" />
       <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
       <DialogRef Id="BrowseDlg" />
-      <DialogRef Id="DiskCostDlg" />
       <DialogRef Id="ErrorDlg" />
       <DialogRef Id="FatalError" />
       <DialogRef Id="FilesInUse" />
       <DialogRef Id="InstallDirDlg" />
-      <DialogRef Id="MaintenanceTypeDlg" />
-      <DialogRef Id="MaintenanceWelcomeDlg" />
       <DialogRef Id="MsiRMFilesInUse" />
       <DialogRef Id="PrepareDlg" />
       <DialogRef Id="ProgressDlg" />
       <DialogRef Id="ResumeDlg" />
       <DialogRef Id="UserExit" />
       <DialogRef Id="VerifyReadyDlg" />
-      <DialogRef Id="WelcomeDlg" />
+      <DialogRef Id="SetupDlg" />
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Condition="NOT Installed" />
-      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="SetupDlg" />
       <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
       <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="2" />
       <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
       <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
       <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" Condition="NOT Installed" Order="1" />
-      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
-      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
-      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
-      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
-      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Condition="Installed" Order="2" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="SetupDlg" Condition="Installed" Order="2" />
       <InstallUISequence>
-        <Show Dialog="WelcomeDlg" Before="ProgressDlg" Condition="NOT Installed" />
-        <Show Dialog="MaintenanceWelcomeDlg" Before="ProgressDlg" Condition="Installed" />
+        <Show Dialog="SetupDlg" Before="ResumeDlg" Condition="NOT Installed OR NOT (RESUME OR Preselected)" />
       </InstallUISequence>
     </UI>
+    <UIRef Id="InstallerMessages" />
     <UIRef Id="WixUI_Common" />
     <Feature Id="Main" Title="Inventor DXF Exporter Pro" Level="1">
       <ComponentGroupRef Id="AddinFiles" />
@@ -111,12 +118,12 @@
         <Component Id="UninstallShortcut" Guid="{07D1527F-7CE1-4D64-AC90-768E5D48A1F1}">
           <Shortcut
             Id="UninstallStartMenuShortcut"
-            Name="Uninstall Inventor DXF Exporter Pro"
+            Name="Gỡ cài đặt Inventor DXF Exporter Pro"
             Target="[SystemFolder]msiexec.exe"
             Arguments="/x [ProductCode]" />
           <Shortcut
             Id="UserGuideShortcut"
-            Name="Inventor DXF Exporter Pro - Guide"
+            Name="Inventor DXF Exporter Pro - Hướng dẫn"
             Target="[INSTALLFOLDER]Guide.txt" />
           <RegistryValue
             Root="HKCU"
@@ -131,6 +138,8 @@
     </StandardDirectory>
     <Component Id="GuideFile" Guid="{F909B3A4-2A23-48E8-8E0C-5442F1E96B9A}" Directory="INSTALLFOLDER">
       <File Id="GuideTextFile" Source="$(var.PayloadDir)\Guide.txt" />
+      <RegistryValue Root="HKCU" Key="Software\PiDiDii\InventorDxfExporter"
+                     Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" />
       <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
       <RegistryValue
         Root="HKCU"

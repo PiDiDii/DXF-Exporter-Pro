@@ -20,7 +20,8 @@ public static class BomTemplateWriter
         IReadOnlyCollection<BomTemplateRow> rows,
         string projectName,
         DateTime exportDate,
-        IOperationMonitor? monitor = null)
+        IOperationMonitor? monitor = null,
+        Func<string, bool>? confirmOverwrite = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(rows);
@@ -32,8 +33,15 @@ public static class BomTemplateWriter
 
         var templatePath = IOPath.GetFullPath(settings.TemplatePath);
         var outputDirectory = IOPath.GetFullPath(settings.OutputDirectory);
+        var outputPath = CreateOutputPath(outputDirectory, projectName, exportDate);
+        if (string.Equals(templatePath, outputPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Tên tệp BOM trùng với tệp mẫu. Hãy chọn thư mục lưu khác.");
+        monitor.CancellationToken.ThrowIfCancellationRequested();
+        var overwrite = File.Exists(outputPath);
+        if (overwrite && confirmOverwrite?.Invoke(outputPath) != true)
+            throw new OperationCanceledException("Đã hủy ghi đè tệp BOM.");
+
         Directory.CreateDirectory(outputDirectory);
-        var outputPath = CreateOutputPath(outputDirectory, exportDate);
         using var workbook = new XLWorkbook(templatePath);
         var worksheet = workbook.Worksheets.FirstOrDefault()
             ?? throw new InvalidDataException("File mẫu không có worksheet.");
@@ -88,8 +96,19 @@ public static class BomTemplateWriter
 
         monitor.CancellationToken.ThrowIfCancellationRequested();
         monitor.Report(new OperationProgress(rows.Count, rows.Count + 1, outputPath, "Đang ghi file Excel"));
-        workbook.SaveAs(outputPath);
-        return outputPath;
+        // Save beside the destination so a failed or cancelled write leaves the previous BOM intact.
+        var temporaryPath = IOPath.Combine(outputDirectory, $"{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            workbook.SaveAs(temporaryPath);
+            monitor.CancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporaryPath, outputPath, overwrite);
+            return outputPath;
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
     }
 
     public static void ValidateCellAddress(string address)
@@ -161,13 +180,12 @@ public static class BomTemplateWriter
         }
     }
 
-    private static string CreateOutputPath(string outputDirectory, DateTime exportDate)
+    private static string CreateOutputPath(string outputDirectory, string projectName, DateTime exportDate)
     {
-        var baseName = "BOM_" + exportDate.ToString("yyyyMMdd_HHmmss_fff");
-        var path = IOPath.Combine(outputDirectory, baseName + ".xlsx");
-        var suffix = 1;
-        while (File.Exists(path))
-            path = IOPath.Combine(outputDirectory, $"{baseName}_{suffix++}.xlsx");
-        return path;
+        var name = string.IsNullOrWhiteSpace(projectName) ? "Khong_Xac_Dinh" : projectName.Trim();
+        foreach (var invalid in IOPath.GetInvalidFileNameChars())
+            name = name.Replace(invalid, '_');
+        var date = exportDate.ToString("dd-MM-yy", CultureInfo.InvariantCulture);
+        return IOPath.Combine(outputDirectory, $"BOM_{name}_{date}.xlsx");
     }
 }

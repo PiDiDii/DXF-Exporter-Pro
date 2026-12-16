@@ -6,6 +6,8 @@ using System.Globalization;
 using System.Text.Json;
 
 HoleMatcherValidation.Run();
+BulkPropertyValidation.Run();
+DxfSelectionValidation.Run();
 
 var valid = new[]
 {
@@ -715,6 +717,8 @@ try
         "LV2.0",
         new DateTime(2026, 11, 13));
     Require(File.Exists(bomOutput), "BOM template output was not created.");
+    Require(Path.GetFileName(bomOutput) == "BOM_LV2.0_13-11-26.xlsx",
+        "BOM filename must preserve the source document's base name, including dots, and use dd-MM-yy.");
     using (var result = new XLWorkbook(bomOutput))
     {
         var firstSheet = result.Worksheet(1);
@@ -740,6 +744,52 @@ try
         Require(original.Worksheet(1).Cell("A11").GetString() == "template STT"
             && original.Worksheet(1).Cell("A7").GetString() == "Project placeholder",
             "The source template was modified.");
+
+    var laterToday = new DateTime(2026, 11, 13, 23, 59, 59);
+    var originalBom = File.ReadAllBytes(bomOutput);
+    var prompts = new List<string>();
+    try
+    {
+        BomTemplateWriter.Write(bomSettings, [], "LV2.0", laterToday,
+            confirmOverwrite: path => { prompts.Add(path); return false; });
+        throw new InvalidOperationException("Declining a BOM overwrite must cancel the export.");
+    }
+    catch (OperationCanceledException) { }
+    Require(prompts.SequenceEqual([bomOutput]) && File.ReadAllBytes(bomOutput).SequenceEqual(originalBom),
+        "Declining overwrite should leave the existing workbook untouched.");
+
+    using (File.Open(bomOutput, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        try
+        {
+            BomTemplateWriter.Write(bomSettings, [], "LV2.0", laterToday, confirmOverwrite: _ => true);
+            throw new InvalidOperationException("A locked BOM should not be replaced.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+    Require(File.ReadAllBytes(bomOutput).SequenceEqual(originalBom)
+        && Directory.GetFiles(outputDirectory).Length == 1,
+        "A failed overwrite should preserve the BOM and remove any temporary workbook.");
+
+    var replacedBom = BomTemplateWriter.Write(bomSettings,
+        [new BomTemplateRow(1, "PN-43", "100 x 50 x 2,5", "SS400", 5)], "LV2.0", laterToday,
+        confirmOverwrite: path => path == bomOutput);
+    Require(replacedBom == bomOutput && Directory.GetFiles(outputDirectory).Length == 1,
+        "An approved overwrite should reuse the same BOM path without automatic suffixes.");
+    using (var updated = new XLWorkbook(replacedBom))
+        Require(updated.Worksheet(1).Cell("C11").GetString() == "PN-43", "Overwrite did not update the workbook.");
+
+    var spacedName = BomTemplateWriter.Write(bomSettings, [], "Nắp hộp 2.1", new DateTime(2027, 1, 2));
+    Require(Path.GetFileName(spacedName) == "BOM_Nắp hộp 2.1_02-01-27.xlsx",
+        "The filename must preserve spaces and Unicode and pad day and month to two digits.");
+    var conflictingSettings = new BomExportSettings { TemplatePath = bomOutput, OutputDirectory = outputDirectory };
+    try
+    {
+        BomTemplateWriter.Write(conflictingSettings, [], "LV2.0", laterToday,
+            confirmOverwrite: _ => throw new Exception("A source template must never be offered for replacement."));
+        throw new Exception("The BOM writer must reject a destination matching its own template.");
+    }
+    catch (InvalidOperationException) { }
 
     Require(BomTemplateWriter.ColumnNumber("M") == 13 && BomTemplateWriter.ColumnNumber("AA") == 27,
         "Excel column conversion returned an incorrect index.");

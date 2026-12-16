@@ -131,19 +131,21 @@ flowchart TD
     C --> D["DxfExportForm: thư mục, ghi đè, FastMode, gộp DXF và thông tin TEXT"]
     D -- Hủy --> Z["Kết thúc"]
     D -- OK --> E["ApplyTo + Save JSON"]
-    E --> F["CollectItems(document) lần 1"]
+    E --> F["DxfExportFilterForm.Shown → ReadFilterRows<br/>DxfExportBatch lưu tài liệu, thông tin lọc và số lượng"]
     F --> G{"Có part Sheet Metal?"}
     G -- Không --> G1["MessageBox, dừng"]
-    G -- Có --> H["ExportPreflightService.Inspect(collection snapshot)<br/>+ cảnh báo suppressed/lỗi duyệt/kích thước/material/thickness/tên file"]
+    G -- Có --> G2["Lọc vật liệu, độ dày và chọn từng dòng"]
+    G2 -- Hủy --> Z
+    G2 -- "Xuất DXF chi tiết đã chọn" --> G3["PrepareSelection → ReadDetails<br/>Chỉ đọc kích thước của dòng đang hiện và được chọn"]
+    G3 --> H["ExportPreflightService.Inspect<br/>Kiểm tra chi tiết đã chọn và các cảnh báo khi duyệt"]
     H --> I{"Có cảnh báo?"}
     I -- Có --> J["PreflightReviewForm"]
     J -- Hủy --> Z
-    I -- Không --> K["OperationProgressForm.Show"]
+    I -- Không --> K["Tiếp tục tiến trình xuất"]
     J -- Tiếp tục --> K
-    K --> L["Export(document, settings, progress)"]
+    K --> L["ExportPrepared(document, settings, progress, batch)"]
     L --> M["FastMode: ScreenUpdating=false, SilentOperation=true"]
-    M --> O["CollectDocumentItems: toàn bộ Part Sheet Metal hợp lệ"]
-    O --> P["Với mỗi part"]
+    M --> P["Với mỗi part đã chọn trong batch"]
     P --> Q["Thư mục = OutputRoot / Vật liệu / Độ dày<br/>Tên = pattern DoDay_Qty_VatLieu_TenChiTiet.dxf"]
     Q --> R{"File đã tồn tại?"}
     R -- "Bỏ qua file đã có" --> R1["skippedExisting++, sang part sau"]
@@ -225,14 +227,14 @@ flowchart TD
     D -- Hủy --> Z["Kết thúc"]
     D -- OK --> E["Save settings"]
     E --> F["CollectItems(document, monitor), cập nhật tiến trình/hủy"]
-    F --> G["Bom.Export(items, settings, tên file tài liệu, monitor)"]
+    F --> G["Bom.Export(items, settings, tên file tài liệu, monitor, confirmOverwrite)"]
     G --> H["Với mỗi item: dài x rộng x độ dày; bỏ đơn vị mm, dùng dấu phẩy thập phân"]
     H --> I{"Cột Hình ảnh bật?"}
     I -- Có --> J["ReadThumbnail: dùng part đang mở, hoặc mở ẩn rồi Close(SkipSave=true)<br/>Document.Thumbnail → PNG"]
     I -- Không --> K
     J --> K["BomTemplateRow(STT, Tên, Kích thước, Vật liệu, SL, ảnh)"]
     K --> L["BomTemplateWriter.Write: mở bản sao mẫu, worksheet đầu tiên<br/>ghi từ StartRow theo ánh xạ cột; ghi ngày dd/MM/yyyy và tên dự án vào ô tiêu đề nếu đã cấu hình"]
-    L --> M["Lưu BOM_yyyyMMdd_HHmmss_fff.xlsx vào thư mục lưu; file mẫu không bị sửa"]
+    L --> M["BOM_Tên tài liệu_dd-MM-yy.xlsx<br/>Từ chối trùng mẫu, hỏi nếu đã có tệp, lưu qua tệp tạm"]
 ```
 
 Cột mặc định: STT=A, Tên chi tiết=C, Hình ảnh=D, Kích thước=E, Vật liệu=K, Số lượng=M. Địa chỉ ô tiêu đề cho ngày và tên dự án cấu hình độc lập; để trống thì không ghi. Tên dự án lấy từ tên file tài liệu không gồm phần mở rộng. Các ô khác của mẫu được giữ nguyên. Tiến trình có thể hủy giữa các mục; `SaveAs` của ClosedXML là đồng bộ nên không báo tiến trình giữa lúc lưu.
@@ -248,7 +250,7 @@ flowchart TD
     B -- Assembly --> D["ScanOccurrences(Occurrences) đệ quy"]
     B -- Khác --> E["skipped: chỉ hỗ trợ Part/Assembly"]
     D --> F{"occurrence.Suppressed?"}
-    F -- Có --> G["skipped + ghi nhớ part Sheet Metal để dọn DXF cũ"]
+    F -- Có --> G["Ghi nhận thành phần bị ẩn để cảnh báo trước khi xuất"]
     F -- Không --> H{"DefinitionDocumentType"}
     H -- Assembly --> D2["ScanOccurrences(SubOccurrences)"]
     H -- Part --> C
@@ -256,7 +258,8 @@ flowchart TD
     I -- Không --> I1["skipped"]
     I -- Có --> J{"FullFileName đã có trong từ điển?"}
     J -- Có --> J1["Quantity += 1"]
-    J -- Không --> J2["Tạo ExportItem: tên, vật liệu, độ dày, kích thước Flat Pattern nếu đã có"]
+    J -- Không --> J2["Tạo ExportItem với tên, Part Number, vật liệu, độ dày và đường dẫn"]
+    J2 --> J3["ReadDetails đọc kích thước Flat Pattern sau khi chọn ở DXF hoặc cho toàn bộ danh sách ở BOM"]
 ```
 
 - Khóa duy nhất là `FullFileName` (so sánh không phân biệt hoa thường) → mỗi part một lần, `Quantity` = số occurrence.
@@ -308,6 +311,6 @@ Phụ thuộc: ClosedXML 0.104.2 và các DLL phụ được đóng gói trong M
 - Tiến trình vẫn dùng `DoEvents` để cập nhật UI, nhưng chặn lệnh Ribbon chạy lồng nhau.
 - Ribbon dùng `firstTime`, kiểm tra tab hiện hữu và tái tạo tab thiếu sau `OnResetRibbonInterface`.
 - BOM và Description đọc chung kích thước từ `FlatPattern.RangeBox`; khi xuất DXF tạo Flat Pattern mới, dữ liệu BOM được làm mới sau khi Unfold.
-- Preflight dùng danh sách đã thu thập, tránh lượt duyệt assembly COM thứ hai. Lượt export vẫn duyệt lại sau bước preview để lấy trạng thái tài liệu hiện thời.
+- Trong một lần chạy lệnh DXF, bộ lọc duyệt assembly một lần. Preflight và `ExportPrepared` dùng lại `DxfExportBatch<PartDocument>` của lệnh trên luồng STA của Inventor.
 - Đã thêm kiểm tra hậu xử lý bend/TEXT trên DXF fixture có TABLES. Hình học của các đoạn bend rời không được thay đổi theo yêu cầu người dùng.
 - Build add-in, test tự động và MSI đã chạy thành công trên mã nguồn hiện tại. WiX build không còn cảnh báo: bỏ override `REINSTALLMODE` để xử lý ICE40, không cho nâng cấp cùng phiên bản để xử lý ICE61, và suppress ICE91 vì gói cố ý cài vào thư mục Add-ins per-user khớp với `Scope="perUser"`. Người dùng xác nhận add-in đã chạy thử thành công trong Inventor 2027; cần xác nhận việc đọc/ghi cấu hình JSON và cài/nâng cấp/gỡ MSI trên host/máy thử sạch trước khi phát hành.

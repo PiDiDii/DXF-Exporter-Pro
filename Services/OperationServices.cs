@@ -24,7 +24,8 @@ public interface IBomService
         IReadOnlyCollection<ExportItem> items,
         BomExportSettings settings,
         string projectName,
-        IOperationMonitor? monitor = null);
+        IOperationMonitor? monitor = null,
+        Func<string, bool>? confirmOverwrite = null);
 }
 
 public interface IPartInfoService

@@ -6,24 +6,77 @@ namespace InventorDxfExporter.UI.Forms;
 
 public sealed class DxfExportFilterForm : Form
 {
-    private readonly IReadOnlyList<ExportItem> _items;
-    private readonly HashSet<string> _selectedPaths;
+    private IReadOnlyList<ExportItem> _items = [];
+    private readonly HashSet<string> _selectedPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly ComboBox _materials = CreateFilterDropDown();
     private readonly ComboBox _thicknesses = CreateFilterDropDown();
     private readonly DataGridView _parts = CreatePartsGrid();
     private readonly Label _matchCount = new() { AutoSize = true, Anchor = AnchorStyles.Left };
-    private readonly Button _apply = UiStyles.CreateButton("Tiếp tục với chi tiết đã chọn", primary: true);
+    private readonly Button _apply = UiStyles.CreateButton("Xuất DXF chi tiết đã chọn", primary: true);
     private IReadOnlyList<ExportItem> _visibleItems = [];
     private bool _updatingFilters;
     private bool _updatingSelection;
 
-    public DxfExportFilterForm(IReadOnlyList<ExportItem> items)
+    internal DxfExportFilterForm(Func<IOperationMonitor, IReadOnlyList<ExportItem>> readRows) : this()
+    {
+        _apply.Enabled = false;
+        _matchCount.Text = "Đang lập danh sách để lọc...";
+        Shown += (_, _) =>
+        {
+            using var cancellation = new CancellationTokenSource();
+            try
+            {
+                var monitor = new FilterMonitor(this, cancellation);
+                var items = readRows(monitor);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (items.Count == 0)
+                {
+                    DialogResult = DialogResult.Abort;
+                    return;
+                }
+                PopulateRows(items);
+            }
+            catch (OperationCanceledException) { DialogResult = DialogResult.Cancel; }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Không thể lập danh sách chi tiết: " + ex.Message,
+                    "Xuất DXF", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                DialogResult = DialogResult.Cancel;
+            }
+        };
+    }
+
+    // The dialog is modal. Keep the Cancel button responsive on Inventor's STA.
+    private sealed class FilterMonitor(DxfExportFilterForm form, CancellationTokenSource cancellation) : IOperationMonitor
+    {
+        private long _nextUpdate;
+        public CancellationToken CancellationToken => cancellation.Token;
+
+        public void Report(OperationProgress progress)
+        {
+            if (Environment.TickCount64 < _nextUpdate) return;
+            _nextUpdate = Environment.TickCount64 + 80;
+            form._matchCount.Text = $"Đang lập danh sách để lọc... {progress.Completed}/{progress.Total}";
+            Application.DoEvents();
+            if (form.DialogResult != DialogResult.None || form.IsDisposed)
+                cancellation.Cancel();
+            cancellation.Token.ThrowIfCancellationRequested();
+        }
+    }
+
+    public DxfExportFilterForm(IReadOnlyList<ExportItem> items) : this() => PopulateRows(items);
+
+    private void PopulateRows(IReadOnlyList<ExportItem> items)
     {
         ArgumentNullException.ThrowIfNull(items);
         _items = DxfMergeLayout.SortItems(items);
-        _selectedPaths = _items.Select(item => item.DocumentPath)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _selectedPaths.UnionWith(_items.Select(item => item.DocumentPath));
+        UpdateFilterOptions(null, null);
+        RefreshPartRows();
+    }
 
+    private DxfExportFilterForm()
+    {
         UiStyles.Initialize(this);
         Text = "Lọc chi tiết xuất DXF";
         StartPosition = FormStartPosition.CenterParent;
@@ -36,7 +89,6 @@ public sealed class DxfExportFilterForm : Form
         _thicknesses.AccessibleName = "Lọc theo độ dày";
         _parts.AccessibleName = "Chi tiết xuất DXF";
 
-        UpdateFilterOptions(null, null);
         _materials.SelectedIndexChanged += (_, _) => OnFilterChanged(materialChanged: true);
         _thicknesses.SelectedIndexChanged += (_, _) => OnFilterChanged(materialChanged: false);
         _parts.CurrentCellDirtyStateChanged += (_, _) =>
@@ -86,7 +138,6 @@ public sealed class DxfExportFilterForm : Form
         Controls.Add(root);
         AcceptButton = _apply;
         CancelButton = cancel;
-        RefreshPartRows();
     }
 
     public IReadOnlyCollection<string> SelectedMaterials =>
