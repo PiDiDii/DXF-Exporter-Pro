@@ -39,6 +39,21 @@ internal static class DxfSelectionValidation
         var all = bom.ReadDetails(_ => (23, 12, null), NullOperationMonitor.Instance);
         if (all.Single().FlatPatternXmm != 23)
             throw new Exception("A full collection for BOM must retain flat pattern dimensions.");
+        bom.AddOccurrence("B.ipt", 2, () => new("B.ipt", "B", "Steel", "T3", 1));
+        bom.AddOccurrence("C.ipt", 3, () => new("C.ipt", "C", "Brass", "T2", 1));
+        var source = bom.Items;
+        var sizeReads = new List<int>();
+        (double?, double?, string?) Measure(int part)
+        {
+            sizeReads.Add(part);
+            return part == 2 ? (null, null, "Chưa có Flat Pattern") : (100, 50, null);
+        }
+        bom.ReadSizes([source[1]], Measure, NullOperationMonitor.Instance);
+        var selectedBom = bom.ReadSizes([source[2], source[1], source[0]], Measure, NullOperationMonitor.Instance);
+        if (!sizeReads.SequenceEqual([2, 3]) || bom.Items.Count != 3 ||
+            selectedBom[0].FlatPatternXmm != 100 || selectedBom[1].FlatPatternSizeIssue is null ||
+            selectedBom[2].FlatPatternXmm != 23)
+            throw new Exception("BOM preview and export must share cached sizes without dropping hidden rows.");
         Console.WriteLine("DXF selection validation passed.");
     }
 }

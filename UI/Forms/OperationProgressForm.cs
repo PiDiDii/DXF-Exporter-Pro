@@ -22,9 +22,13 @@ public sealed class OperationProgressForm : Form, IOperationMonitor
     private readonly Button _cancel = UiStyles.CreateButton("Hủy");
     private bool _completed;
     private bool _pumpingMessages;
+    private readonly System.Diagnostics.Stopwatch? _timer;
+    private long _nextRefresh;
+    private string? _lastStage;
 
-    public OperationProgressForm(string title, IWin32Window? inventorOwner = null)
+    public OperationProgressForm(string title, IWin32Window? inventorOwner = null, bool showElapsed = false)
     {
+        if (showElapsed) _timer = System.Diagnostics.Stopwatch.StartNew();
         _inventorHandle = inventorOwner?.Handle ?? IntPtr.Zero;
         UiStyles.Initialize(this);
         Text = title;
@@ -34,7 +38,7 @@ public sealed class OperationProgressForm : Form, IOperationMonitor
         MaximizeBox = false;
         ControlBox = false;
         ShowInTaskbar = false;
-        ClientSize = new System.Drawing.Size(500, 260);
+        ClientSize = showElapsed ? new System.Drawing.Size(620, 320) : new System.Drawing.Size(500, 260);
 
         var root = new TableLayoutPanel
         {
@@ -95,8 +99,18 @@ public sealed class OperationProgressForm : Form, IOperationMonitor
         _cancellation.Token.ThrowIfCancellationRequested();
         if (!IsHandleCreated)
             return;
+        if (_timer is not null)
+        {
+            var now = _timer.ElapsedMilliseconds;
+            if (_lastStage == progress.Stage && progress.Completed < progress.Total && now < _nextRefresh)
+                return;
+            _lastStage = progress.Stage;
+            _nextRefresh = now + 80;
+        }
         _bar.Value = progress.Percent;
         _stage.Text = $"{progress.Stage} — {progress.Completed}/{progress.Total}";
+        if (_timer is not null)
+            _stage.Text += $"   ·   {progress.Percent}%   ·   {_timer.Elapsed:hh\\:mm\\:ss}";
         _item.Text = progress.CurrentItem;
         _stage.Refresh();
         _item.Refresh();

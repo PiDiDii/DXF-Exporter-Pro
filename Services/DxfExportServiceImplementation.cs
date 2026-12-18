@@ -63,6 +63,10 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         DxfBatch batch, IReadOnlyList<ExportItem> selectedItems, IOperationMonitor monitor) =>
         batch.ReadDetails(GetFlatPatternSize, monitor, selectedItems);
 
+    internal IReadOnlyList<ExportItem> ReadBomSizes(
+        DxfBatch batch, IReadOnlyList<ExportItem> rows, IOperationMonitor monitor) =>
+        batch.ReadSizes(rows, GetFlatPatternSize, monitor);
+
     public OperationResult Export(Document document, ExportSettings settings, IOperationMonitor? monitor)
         => Export(document, settings, monitor, null);
 

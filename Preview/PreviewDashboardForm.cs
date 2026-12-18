@@ -36,8 +36,7 @@ internal sealed class PreviewDashboardForm : Form
             ("Cài đặt xuất STEP", () => ShowDialog(new StepExportSettingsForm(new StepExportSettings()))),
             ("Tệp STEP trùng đường dẫn", () => ShowDialog(new StepDuplicateForm(
                 @"C:\Mau\CumLapRap\TaiLieuSanXuat\PhuongAnA\STEP\Cum-Khung-Trai-Tham-Khao.stp"))),
-            ("Xuất BOM", () => ShowDialog(new BomForm(new BomExportSettings(), _ => { }))),
-            ("Xem trước BOM", () => ShowDialog(new BomPreviewForm(parts))),
+            ("Xuất BOM", ShowBomPreview),
             ("Sửa Property hàng loạt", () => ShowDialog(new BulkIPropertyPreviewForm())),
             ("Kiểm tra lỗ và đếm bu lông", ShowHoleInspectionPreview),
             ("Kiểm tra trước khi xuất", () => ShowDialog(new PreflightReviewForm(preflight))),
@@ -92,6 +91,29 @@ internal sealed class PreviewDashboardForm : Form
     private void ShowDialog(Form form)
     {
         using (form) form.ShowDialog(this);
+    }
+
+    private void ShowBomPreview()
+    {
+        var settings = new BomExportSettings
+        {
+            ProjectNameCell = "B2", ExportDateCell = "G2", StartRow = 5,
+            TemplatePath = @"D:\Mẫu\BOM vật tư chính.xlsx", OutputDirectory = @"D:\Dự án\Bảng kê"
+        };
+        ExportItem[] parts =
+        [
+            new(@"C:\Mau\TamDe.ipt", "Tấm đế", "SS400", "T1.5", 4, 500, 300, PartNumber: "LV5.2_T01"),
+            new(@"C:\Mau\TamHong.ipt", "Tấm hông", "SS400", "T1.5", 2, 400, 250, PartNumber: "LV5.2_T02"),
+            new(@"C:\Mau\NapTren.ipt", "Tấm nắp", "SUS304", "T2", 1, 600, 400, PartNumber: "LV5.2_T03"),
+            new(@"C:\Mau\TaiGa.ipt", "Tai gá", "ZAM", "T3", 6, 120, 80, PartNumber: "LV5.2_T04"),
+            new(@"C:\Mau\Khung.ipt", "Khung trái", "SS400", "T2", 2, 350, 210, PartNumber: "LV5.2_T05")
+        ];
+        using var form = new BomForm(settings, "LV5.2", null);
+        form.ReloadRequested += (_, _) => form.SetItems(parts.Select(
+            p => p with { FlatPatternXmm = null, FlatPatternYmm = null }).ToArray(), []);
+        form.SizesRequested += (_, _) => form.UpdateSizes(
+            parts.Where(p => form.VisibleItems.Any(row => row.DocumentPath == p.DocumentPath)).ToArray());
+        form.ShowDialog(this);
     }
 
     private void ShowHoleInspectionPreview()

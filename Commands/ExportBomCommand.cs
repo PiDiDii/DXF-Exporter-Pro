@@ -5,6 +5,7 @@ using InventorDxfExporter.Settings;
 using InventorDxfExporter.UI.Forms;
 using System.Windows.Forms;
 using InventorApplication = Inventor.Application;
+using IOEnvironment = System.Environment;
 
 namespace InventorDxfExporter.Commands;
 
@@ -12,7 +13,12 @@ public sealed class ExportBomCommand
 {
     private readonly InventorApplication _application;
     private readonly ServiceContainer _services;
-    public ExportBomCommand(InventorApplication application) { _application = application; _services = new ServiceContainer(application); }
+
+    public ExportBomCommand(InventorApplication application)
+    {
+        _application = application;
+        _services = new ServiceContainer(application);
+    }
 
     public void Execute()
     {
@@ -20,107 +26,118 @@ public sealed class ExportBomCommand
         var document = _application.ActiveDocument;
         if (document is not PartDocument && document is not AssemblyDocument)
         {
-            MessageBox.Show(owner, "Xuất BOM chỉ hỗ trợ Part hoặc Assembly.", "Xuất BOM", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(owner, "Xuất BOM chỉ hỗ trợ Part hoặc Assembly.", "Xuất BOM",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        var bomSettingsStore = new BomExportSettingsStore();
-        var bomSettings = bomSettingsStore.Load();
-        IReadOnlyList<ExportItem>? items = null;
-        using var form = new BomForm(bomSettings, bomSettingsStore.Save);
-        form.PreviewRequested += (_, _) =>
-        {
-            try
-            {
-                items ??= CollectItems(document, form);
-                if (items.Count == 0)
-                {
-                    MessageBox.Show(form, "Không tìm thấy part Sheet Metal hợp lệ để lập BOM.", "Xem trước BOM",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
 
-                using var preview = new BomPreviewForm(items);
-                preview.ShowDialog(form);
-            }
-            catch (OperationCanceledException)
-            {
-                MessageBox.Show(form, "Đã hủy thu thập danh sách BOM.", "Xem trước BOM",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(form, "Không thể xem trước BOM: " + ex.Message, "Xem trước BOM",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
+        var store = new BomExportSettingsStore();
+        var settings = store.Load();
+        var project = BomServiceImplementation.GetProjectName(document);
+        using var form = new BomForm(settings, project, store.Save);
+        DxfExportBatch<PartDocument>? batch = null;
+        string? path = null;
+        int exported = 0;
+        long total = 0;
+
+        // This modal command owns all document references and the dimension cache.
+        // Do not narrow the source batch when the user previews a filtered selection.
+        form.ReloadRequested += (_, _) => Run(form, "Lập danh sách BOM", monitor =>
+        {
+            var loaded = _services.DxfExport.ReadFilterRows(document, monitor);
+            var rows = loaded.Items;
+            form.SetItems(rows, Warnings(loaded, rows));
+            batch = loaded;
+        });
+        form.SizesRequested += (_, _) =>
+        {
+            if (batch is null) return;
+            var visible = form.VisibleItems;
+            Run(form, "Xem kích thước", monitor =>
+                form.UpdateSizes(_services.DxfExport.ReadBomSizes(batch, visible, monitor)));
         };
-        if (form.ShowDialog(owner) != DialogResult.OK) return;
-        bomSettingsStore.Save(bomSettings);
-        string path;
-        using (var progress = new OperationProgressForm("Xuất BOM", owner))
+        form.ExportRequested += (_, _) =>
         {
-            progress.Show(owner);
-            progress.Refresh();
+            var selected = form.SelectedItems;
+            if (batch is null || selected.Count == 0) return;
+            BomOutputPlan output;
             try
             {
-                items ??= _services.DxfExport.CollectItems(document, progress);
-                if (items.Count == 0)
-                {
-                    progress.MarkCompleted();
-                    progress.Close();
-                    MessageBox.Show(owner, "Không tìm thấy part Sheet Metal hợp lệ để lập BOM.", "Xuất BOM",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                path = _services.Bom.Export(items, bomSettings,
-                    BomServiceImplementation.GetProjectName(document), progress,
-                    existingPath => MessageBox.Show(progress,
-                        $"Tệp BOM đã tồn tại.\r\n\r\n{existingPath}\r\n\r\nBạn có muốn ghi đè tệp này không?",
+                output = BomTemplateWriter.PrepareOutput(settings, selected.Count, project, form.ExportDate,
+                    existing => MessageBox.Show(form,
+                        $"Tệp BOM đã tồn tại.\r\n\r\n{existing}\r\n\r\nBạn có muốn ghi đè tệp này không?",
                         "Xác nhận ghi đè BOM", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                         MessageBoxDefaultButton.Button2) == DialogResult.Yes);
-                progress.MarkCompleted();
             }
-            catch (OperationCanceledException)
-            {
-                progress.MarkCanceled();
-                progress.Close();
-                MessageBox.Show(owner, "Đã hủy xuất BOM.", "Xuất BOM", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
+            catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
-                progress.Close();
-                MessageBox.Show(owner, "Xuất BOM bị lỗi: " + ex.Message, "Xuất BOM",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(form, ex.Message, "Kiểm tra tệp BOM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-        }
-        var summary = string.IsNullOrWhiteSpace(path) ? "Không xuất được BOM." : "Đã xuất tệp BOM.";
-        var details = _services.Bom.Errors.Count == 0
-            ? path
-            : path + "\r\n\r\nLỗi:\r\n" + string.Join("\r\n", _services.Bom.Errors);
+
+            if (Run(form, "Xuất BOM", monitor =>
+            {
+                var rows = selected;
+                if (output.IncludesDimensions)
+                {
+                    rows = _services.DxfExport.ReadBomSizes(batch, selected, monitor);
+                    form.UpdateSizes(rows);
+                }
+                var parts = new Dictionary<string, PartDocument>(StringComparer.OrdinalIgnoreCase);
+                if (output.IncludesImages)
+                    foreach (var row in rows) parts.Add(row.DocumentPath, batch.Works[row.DocumentPath].Document);
+                path = _services.Bom.ExportSelected(rows, parts, monitor, output);
+                exported = rows.Count;
+                total = rows.Sum(row => (long)row.Quantity);
+            }))
+                form.DialogResult = DialogResult.OK;
+        };
+
+        if (form.ShowDialog(owner) != DialogResult.OK || path is null) return;
+        var messages = _services.Bom.Errors;
+        var summary = $"Đã xuất {exported} loại chi tiết, tổng số lượng {total}.";
+        if (messages.Count > 0) summary += $" Có {messages.Count} cảnh báo.";
+        var details = messages.Count == 0 ? path : path + "\r\n\r\n" + string.Join(IOEnvironment.NewLine, messages);
         UiStyles.ShowOperationResult(owner, "Kết quả xuất BOM", summary, details, System.IO.Path.GetDirectoryName(path));
     }
 
-    private IReadOnlyList<ExportItem> CollectItems(Document document, IWin32Window owner)
+    private static IEnumerable<string> Warnings(DxfExportBatch<PartDocument> batch, IReadOnlyList<ExportItem> rows)
     {
-        using var progress = new OperationProgressForm("Chuẩn bị xem trước BOM", owner);
+        foreach (var message in batch.Errors) yield return message;
+        foreach (var message in batch.Skipped)
+            yield return message.StartsWith("Suppressed: ", StringComparison.Ordinal)
+                ? $"Đã tắt trong cụm lắp ráp: {message[12..]}" : message;
+        foreach (var item in rows)
+        {
+            if (string.IsNullOrWhiteSpace(item.Material) || item.Material == "Khong_Xac_Dinh")
+                yield return $"{item.DetailName} — chưa xác định vật liệu.";
+            if (string.IsNullOrWhiteSpace(item.Thickness) || item.Thickness == "T_Khong_Xac_Dinh")
+                yield return $"{item.DetailName} — chưa xác định độ dày.";
+        }
+    }
+
+    private static bool Run(Form owner, string title, Action<IOperationMonitor> work)
+    {
+        using var progress = new OperationProgressForm(title, owner, showElapsed: true);
         progress.Show(owner);
         progress.Refresh();
         try
         {
-            var items = _services.DxfExport.CollectItems(document, progress);
+            work(progress);
             progress.MarkCompleted();
-            return items;
+            return true;
         }
         catch (OperationCanceledException)
         {
             progress.MarkCanceled();
-            throw;
+            return false;
         }
-        finally
+        catch (Exception ex)
         {
             progress.Close();
+            MessageBox.Show(owner, ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
     }
 }

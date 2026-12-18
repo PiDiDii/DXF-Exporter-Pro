@@ -46,6 +46,14 @@ XUẤT DXF
 - Bật TEXT_MARK để đặt mã chi tiết vào tâm chi tiết.
 
 XUẤT BOM
+- Chọn tệp Excel mẫu và thư mục lưu. Trong “Danh sách xuất”, lọc theo
+  vật liệu, độ dày và tìm kiếm. Chọn nhiều giá trị nếu cần.
+- Bấm “Xem kích thước” để kiểm tra các dòng đang hiện. Có thể tắt
+  “Xuất hình ảnh” khi chỉ cần số liệu.
+- Trong “Thiết lập Excel”, chọn cột, dòng bắt đầu và nhập địa chỉ ô
+  tên dự án, ngày xuất (ví dụ B2, G2).
+- Kiểm tra tổng số lượng, bấm “Xuất BOM”. Chỉ các dòng đang hiện
+  và được tích sẽ được ghi vào một tệp. “Tải lại” chọn lại tất cả.
 - Tên tệp gồm BOM, tên tài liệu và ngày xuất, ví dụ BOM_LV5.2_16-12-26.xlsx.
   Nếu xuất lại cùng tên, chương trình sẽ hỏi trước khi ghi đè.
 

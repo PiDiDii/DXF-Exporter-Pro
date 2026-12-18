@@ -36,25 +36,35 @@ internal sealed class DxfExportBatch<TPart>
         IOperationMonitor monitor, IReadOnlyList<ExportItem>? selectedRows = null)
     {
         KeepSelected(selectedRows?.Select(row => row.DocumentPath));
-        int completed = 0;
-        foreach (var work in _works.Values.ToArray())
+        return ReadSizes(selectedRows ?? Items, readSize, monitor, "Đang thu thập chi tiết");
+    }
+
+    // A BOM preview can be filtered repeatedly. Keep all documents and cache both
+    // successful size reads and missing-flat-pattern messages until an explicit reload.
+    public IReadOnlyList<ExportItem> ReadSizes(IReadOnlyList<ExportItem> rows,
+        Func<TPart, (double? Xmm, double? Ymm, string? Issue)> readSize, IOperationMonitor monitor,
+        string stage = "Đang đọc kích thước")
+    {
+        var result = new ExportItem[rows.Count];
+        for (var i = 0; i < rows.Count; i++)
         {
             monitor.CancellationToken.ThrowIfCancellationRequested();
+            var work = _works[rows[i].DocumentPath];
             var item = work.Item;
-            var size = readSize(work.Document);
-            _works[item.DocumentPath] = work with
+            if (item.FlatPatternSizeIssue is null && item.FlatPatternXmm is null)
             {
-                Item = item with
+                var size = readSize(work.Document);
+                item = item with
                 {
                     FlatPatternXmm = size.Xmm,
                     FlatPatternYmm = size.Ymm,
                     FlatPatternSizeIssue = size.Issue
-                }
-            };
-            monitor.Report(new OperationProgress(++completed, _works.Count, item.DetailName, "Đang thu thập chi tiết"));
+                };
+                _works[item.DocumentPath] = work with { Item = item };
+                monitor.Report(new OperationProgress(i + 1, rows.Count, item.DetailName, stage));
+            }
+            result[i] = item;
         }
-        return selectedRows is null
-            ? Items
-            : selectedRows.Select(row => _works[row.DocumentPath].Item).ToArray();
+        return result;
     }
 }

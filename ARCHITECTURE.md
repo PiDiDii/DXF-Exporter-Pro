@@ -223,18 +223,20 @@ flowchart TD
     A["Bấm Xuất BOM"] --> B{"Part hoặc Assembly?"}
     B -- Không --> B1["MessageBox, dừng"]
     B -- Có --> C["BomExportSettingsStore.Load (JSON)"]
-    C --> D["BomForm: file .xlsx mẫu, thư mục lưu, ô Tên dự án/Ngày, dòng bắt đầu, ánh xạ cột"]
-    D -- Hủy --> Z["Kết thúc"]
-    D -- OK --> E["Save settings"]
-    E --> F["CollectItems(document, monitor), cập nhật tiến trình/hủy"]
-    F --> G["Bom.Export(items, settings, tên file tài liệu, monitor, confirmOverwrite)"]
-    G --> H["Với mỗi item: dài x rộng x độ dày; bỏ đơn vị mm, dùng dấu phẩy thập phân"]
-    H --> I{"Cột Hình ảnh bật?"}
-    I -- Có --> J["ReadThumbnail: dùng part đang mở, hoặc mở ẩn rồi Close(SkipSave=true)<br/>Document.Thumbnail → PNG"]
-    I -- Không --> K
-    J --> K["BomTemplateRow(STT, Tên, Kích thước, Vật liệu, SL, ảnh)"]
-    K --> L["BomTemplateWriter.Write: mở bản sao mẫu, worksheet đầu tiên<br/>ghi từ StartRow theo ánh xạ cột; ghi ngày dd/MM/yyyy và tên dự án vào ô tiêu đề nếu đã cấu hình"]
-    L --> M["BOM_Tên tài liệu_dd-MM-yy.xlsx<br/>Từ chối trùng mẫu, hỏi nếu đã có tệp, lưu qua tệp tạm"]
+    C --> D["BomForm.Shown → ReadFilterRows, lưu DxfExportBatch cho lần mở này"]
+    D --> E["Danh sách xuất và Thiết lập Excel"]
+    E -- "Tải lại" --> D
+    E -- "Lọc, tìm, sắp xếp và chọn dòng" --> F["BomSelection xử lý trong bộ nhớ"]
+    F --> E
+    E -- "Xem kích thước" --> G["ReadBomSizes cho dòng hiện, giữ kết quả theo đường dẫn"]
+    G --> E
+    E -- "Đóng" --> Z["Kết thúc"]
+    E -- "Xuất BOM" --> H["Chốt dòng đang hiện và được tích theo thứ tự bảng"]
+    H --> I["Kiểm tra cài đặt, PrepareOutput, xác nhận ghi đè"]
+    I -- "Từ chối" --> E
+    I -- "Tiếp tục" --> J["Đọc kích thước chưa có nếu bật cột Kích thước"]
+    J --> K["ExportSelected → WritePrepared đọc từng dòng và chỉ lấy ảnh nếu bật"]
+    K --> L["Lưu tệp tạm, kiểm tra hủy và trạng thái đích rồi chuyển thành một tệp Excel"]
 ```
 
 Cột mặc định: STT=A, Tên chi tiết=C, Hình ảnh=D, Kích thước=E, Vật liệu=K, Số lượng=M. Địa chỉ ô tiêu đề cho ngày và tên dự án cấu hình độc lập; để trống thì không ghi. Tên dự án lấy từ tên file tài liệu không gồm phần mở rộng. Các ô khác của mẫu được giữ nguyên. Tiến trình có thể hủy giữa các mục; `SaveAs` của ClosedXML là đồng bộ nên không báo tiến trình giữa lúc lưu.
@@ -259,7 +261,7 @@ flowchart TD
     I -- Có --> J{"FullFileName đã có trong từ điển?"}
     J -- Có --> J1["Quantity += 1"]
     J -- Không --> J2["Tạo ExportItem với tên, Part Number, vật liệu, độ dày và đường dẫn"]
-    J2 --> J3["ReadDetails đọc kích thước Flat Pattern sau khi chọn ở DXF hoặc cho toàn bộ danh sách ở BOM"]
+    J2 --> J3["DXF chỉ giữ dòng được chọn. BOM giữ cả danh sách và chỉ đọc kích thước khi cần."]
 ```
 
 - Khóa duy nhất là `FullFileName` (so sánh không phân biệt hoa thường) → mỗi part một lần, `Quantity` = số occurrence.

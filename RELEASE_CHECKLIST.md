@@ -84,6 +84,10 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 
 ### BOM và metadata
 
+- [ ] Mở cấu hình cũ, kiểm tra đường dẫn, địa chỉ ô và ánh xạ. Bật tắt ảnh từ cả hai tab. Thử cột trùng và ô tiêu đề nằm trong vùng ghi.
+- [ ] Kết hợp SS400 với 1,5 mm, chọn thêm nhiều giá trị, tìm theo tên tệp, thay đổi thứ tự và bỏ chọn từng dòng. Xác nhận chỉ một tệp được ghi, đúng dòng hiện và được tích, STT liên tục, tổng số lượng chính xác.
+- [ ] Xem kích thước rồi đổi lọc và xóa bộ lọc. Kiểm tra các dòng ẩn còn nguyên, số đo được dùng lại và “Tải lại” đưa danh sách về trạng thái chọn tất cả.
+- [ ] Kiểm tra cảnh báo chi tiết không có Flat Pattern hoặc thiếu ảnh. Đo thời gian trên cùng cụm với ảnh bật và tắt, xuất đủ và có lọc.
 - [ ] Xuất BOM từ assembly/part mẫu; xác nhận số lượng, tên, kích thước, độ dày/vật liệu và ánh xạ vào đúng ô.
 - [ ] Mở workbook kết quả; xác nhận sheet khác, định dạng và các ô không ánh xạ trong template được giữ nguyên.
 - [ ] Xác nhận tên `BOM_<tên tài liệu>_dd-MM-yy.xlsx`. Thử xuất lại trong ngày, từ chối rồi đồng ý ghi đè, thử tệp đích bị khóa và tệp đích trùng mẫu.

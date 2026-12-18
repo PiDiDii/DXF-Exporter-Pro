@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.104.2" />
     <Compile Include="..\..\Core\BomDimensionFormatter.cs" Link="BomDimensionFormatter.cs" />
+    <Compile Include="..\..\Core\BomSelection.cs" Link="BomSelection.cs" />
     <Compile Include="..\..\Core\BulkPropertyColumn.cs" Link="BulkPropertyColumn.cs" />
     <Compile Include="..\..\Services\DxfExportBatch.cs" Link="DxfExportBatch.cs" />
     <Compile Include="..\..\Services\ExportPreflightService.cs" Link="ExportPreflightService.cs" />

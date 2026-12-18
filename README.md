@@ -149,6 +149,17 @@ Chạy `.\Preview-Settings.ps1` để xem form mà không cần mở Inventor. D
 
 ## Xuất BOM
 
-Chọn file `.xlsx` mẫu, thư mục lưu và ánh xạ cột/dòng. Mặc định chương trình ghi vào worksheet đầu tiên từ dòng 11 với STT (A), Tên chi tiết (C), Hình ảnh (D), Kích thước (E), Vật liệu (K), Số lượng (M). Có thể nhập riêng địa chỉ ô tiêu đề để ghi Tên dự án và Ngày hoặc để trống nếu không dùng.
+Xem [danh sách xuất đã lọc theo SS400 và 1,5 mm](./docs/BOM-Danh-sach.png) và [thiết lập Excel với địa chỉ B2, G2](./docs/BOM-Thiet-lap.png). Hai ảnh dùng dữ liệu minh họa.
+
+1. Chọn **Xuất BOM** trong Part hoặc Assembly. Chọn tệp mẫu `.xlsx` và thư mục lưu. Cửa sổ hiển thị trước tên tệp kết quả.
+2. Trong **Danh sách xuất**, chọn một hoặc nhiều vật liệu và độ dày. Ví dụ, chọn **SS400** và **1,5 mm** để giữ đúng các tấm SS400 dày 1,5 mm. Chọn **Tất cả** ở một bộ lọc để bỏ điều kiện đó. Có thể tìm thêm theo Part Number, tên chi tiết hoặc tên tệp.
+3. Tích các dòng cần xuất. **Chọn các dòng đang hiện** và **Bỏ chọn các dòng đang hiện** chỉ tác động đến kết quả đang xem. **Xóa bộ lọc** giữ nguyên các dấu tích. **Tải lại** đọc lại tài liệu, xóa bộ lọc và chọn lại tất cả. Mỗi lần mở lệnh cũng bắt đầu với tất cả các chi tiết kim loại tấm hợp lệ đã lưu.
+4. Bấm **Xem kích thước** nếu muốn kiểm tra trước các dòng đang hiện. Khi xuất, chương trình tự đọc kích thước còn thiếu nếu bật cột này. Chi tiết chưa trải phẳng vẫn được kê với kích thước trống và có cảnh báo. Tắt **Xuất hình ảnh** khi không cần ảnh.
+5. Trong **Thiết lập Excel**, nhập dòng bắt đầu, chọn các cột và nhập trực tiếp địa chỉ ô tên dự án, ngày xuất như `B2`, `G2`. Có thể tắt từng ô. **Lưu cài đặt** giữ đường dẫn và bố cục Excel cho lần sau.
+6. Kiểm tra số loại, tổng số lượng rồi bấm **Xuất BOM**. Chỉ các dòng đang hiện và được tích được ghi vào **một tệp Excel**, theo thứ tự trên bảng và đánh số lại từ 1. Số lượng của từng chi tiết trong cụm lắp ráp được giữ nguyên.
+
+Mặc định chương trình ghi vào trang tính đầu tiên từ dòng 11 với STT (A), Tên chi tiết theo Part Number (C), Hình ảnh (D), Kích thước (E), Vật liệu (K), Số lượng (M). Cài đặt đã lưu vẫn được ưu tiên.
 
 Tên tệp có dạng `BOM_<tên tài liệu>_dd-MM-yy.xlsx`. Ví dụ, khi xuất từ `LV5.2.iam` ngày 16/12/26, chương trình tạo `BOM_LV5.2_16-12-26.xlsx`. Dấu gạch ngang thay cho dấu gạch chéo trong tên tệp Windows. Nếu tệp đã tồn tại, chương trình hỏi trước khi ghi đè. Tệp mẫu, worksheet khác và các ô không ánh xạ được giữ nguyên. Tiến trình được cập nhật khi thu thập chi tiết, chuẩn bị từng hàng và ghi workbook. Thao tác lưu workbook của ClosedXML là đồng bộ.
+
+Với cùng tài liệu và cùng ngày, bản đầy đủ và bản đã lọc có cùng tên tệp. Nếu muốn giữ cả hai, chọn hai thư mục lưu khác nhau.

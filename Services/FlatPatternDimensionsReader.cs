@@ -12,15 +12,15 @@ internal static class FlatPatternDimensionsReader
         ArgumentNullException.ThrowIfNull(sheetMetal);
 
         var bounds = sheetMetal.FlatPattern.RangeBox;
-        var units = part.UnitsOfMeasure;
+        var min = bounds.MinPoint;
+        var max = bounds.MaxPoint;
+        var mmPerUnit = part.UnitsOfMeasure.ConvertUnits(1.0,
+            UnitsTypeEnum.kDatabaseLengthUnits, UnitsTypeEnum.kMillimeterLengthUnits);
         var extents = new[]
         {
-            units.ConvertUnits(Math.Abs(bounds.MaxPoint.X - bounds.MinPoint.X),
-                UnitsTypeEnum.kDatabaseLengthUnits, UnitsTypeEnum.kMillimeterLengthUnits),
-            units.ConvertUnits(Math.Abs(bounds.MaxPoint.Y - bounds.MinPoint.Y),
-                UnitsTypeEnum.kDatabaseLengthUnits, UnitsTypeEnum.kMillimeterLengthUnits),
-            units.ConvertUnits(Math.Abs(bounds.MaxPoint.Z - bounds.MinPoint.Z),
-                UnitsTypeEnum.kDatabaseLengthUnits, UnitsTypeEnum.kMillimeterLengthUnits)
+            Math.Abs(max.X - min.X) * mmPerUnit,
+            Math.Abs(max.Y - min.Y) * mmPerUnit,
+            Math.Abs(max.Z - min.Z) * mmPerUnit
         }.OrderByDescending(extent => extent).Take(2).ToArray();
 
         if (extents.Any(extent => !double.IsFinite(extent) || extent <= 0))

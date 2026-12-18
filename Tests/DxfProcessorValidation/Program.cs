@@ -8,6 +8,8 @@ using System.Text.Json;
 HoleMatcherValidation.Run();
 BulkPropertyValidation.Run();
 DxfSelectionValidation.Run();
+BomSelectionValidation.Run();
+BomWriterValidation.Run();
 
 var valid = new[]
 {

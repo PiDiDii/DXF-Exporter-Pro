@@ -166,6 +166,34 @@ Checked against Autodesk Inventor 2027 API Help and the installed `Autodesk.Inve
 - **Inventor Runtime Tested** — a local STA test harness started a fresh Inventor 2027 automation session. It exercised the bulk editor on a new assembly, including a custom field named Part Number, case-insensitive column reuse, preview, text creation with leading zeros, numerical updates and detection of a concurrent edit. The harness called the write routine directly. It also checked custom property discovery on two generated sheet-metal parts in a three-occurrence assembly. Selecting the repeated 100 × 50 mm part resulted in one detail read and one DXF with quantity 2. A separate BOM export with thumbnails disabled produced `BOM_Cụm thử 5.2_16-12-26.xlsx` with both rows and quantities 2 and 1. The harness closed the documents and the test session.
 - **Installer verification** — `.\build-installer.ps1` and the read-only `.\Tests\InstallerValidation.ps1` passed. The packaged DLL and MSI have the same product version. Installation, maintenance actions, command activation via the installed Ribbon and a full interactive save/reopen cycle remain untested for this build.
 
+## Filtered BOM export, version 1.0.35
+
+### Reference verification
+
+Checked against the installed Inventor 2027 `Autodesk.Inventor.Interop.dll` version `31.10.26700.0` and corresponding XML. The links refer to Autodesk Inventor 2027 API Help.
+
+| Area | API and evidence |
+|---|---|
+| Filter rows | The existing assembly traversal supplies `PartDocument` references, material from [PartDocument.ActiveMaterial](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/PartDocument_ActiveMaterial.htm) and the parameter from [SheetMetalComponentDefinition.Thickness](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/SheetMetalComponentDefinition_Thickness.htm). Filtering, searching, sorting and selection operate on plain values in memory. |
+| Size cache | Check [HasFlatPattern](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/SheetMetalComponentDefinition_HasFlatPattern.htm) before reading [FlatPattern.RangeBox](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/FlatPattern_RangeBox.htm). Keep the two corner points locally. For lengths, compute the scale once per part via [UnitsOfMeasure.ConvertUnits](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/UnitsOfMeasure_ConvertUnits.htm), C# `double ConvertUnits(double, object, object)`, from `kDatabaseLengthUnits` to `kMillimeterLengthUnits`. |
+| Image path | [PartDocument.Thumbnail](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/PartDocument_Thumbnail.htm) returns `stdole.IPictureDisp`. The command supplies the selected references on the Inventor STA. The fallback for plain rows uses the existing 1-based documents collection, [Documents.Open](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/Documents_Open.htm) and [Document.Close](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/Document_Close.htm) with skip-save only for documents it opened. |
+
+### Checks on 17 December 2026
+
+- **Compile verified.** Release builds of the add-in and Preview completed with zero warnings and errors. The build commands used `dotnet build` with `-c Release --no-restore`.
+- **Automated tests.** `dotnet run --project .\Tests\DxfProcessorValidation\DxfProcessorValidation.csproj -c Release --no-restore` passed the hole, iProperty, DXF selection, BOM selection, BOM writer and DXF structure/template checks. An independent WinForms test covered both tabs, filtering, search, clearing, reloading, image synchronization, previewing sizes, export count and direct export without visiting the settings tab first.
+- **Inventor 2027 runtime, external automation.** A temporary harness measured the 1.0.34 and 1.0.35 service paths in alternating order on the same open synthetic assembly. It used 16 distinct saved sheet-metal parts, 20 occurrences and one local workbook template. Images were disabled. One warm-up was discarded, followed by ten measured passes per version. Timings include collection through workbook save and exclude starting Inventor, opening the assembly, UI interaction and checking the resulting workbook.
+
+| Median elapsed time | 1.0.34 | 1.0.35 |
+|---|---:|---:|
+| All 16 rows | 102.56 ms | 89.27 ms |
+| Four 1.5 mm rows, total quantity 5 | 123.92 ms | 52.87 ms |
+
+For the four-row comparison the harness filtered the old version after collecting all dimensions. The new version filtered before requesting dimensions. The previous UI did not offer filtering. These results apply to this fixture only.
+
+- **Image limitation.** External automation returned `0x8000FFFF` when retrieving thumbnails on both versions. An in-process iLogic test stopped at a security prompt and was canceled. No real thumbnail timing is claimed. A separate mock test supplied two images, verified embedded dimensions and checked that existing part references avoided additional document lookups. Real thumbnail output from the installed Ribbon remains to be verified.
+- **Packaging.** `.\build-installer.ps1` and `.\Tests\InstallerValidation.ps1` passed for the 1.0.35 MSI and its matching DLL. No installation or upgrade was performed.
+
 ## Evidence record template
 
 ```text

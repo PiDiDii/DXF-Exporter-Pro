@@ -1,13 +1,21 @@
-# BOM service integration
+# BOM export in Inventor 2027
 
-`Services/BomServiceImplementation.cs` implements `IBomService.Export(IReadOnlyCollection<ExportItem>, BomExportSettings, string, IOperationMonitor?, Func<string, bool>?)` using ClosedXML. It writes into a new workbook copied from the user's `.xlsx` template, using the first worksheet, configured start row, column mappings, and optional title-cell mappings for project name and export date. Unmapped cells and other worksheets remain unchanged.
+## Command and selection
 
-The output name is `BOM_<document stem>_dd-MM-yy.xlsx`, for example `BOM_LV5.2_16-12-26.xlsx`. If the output exists, the writer requires an affirmative response from the optional `confirmOverwrite` callback. It rejects a destination that matches the template. It writes a temporary workbook in the output directory and moves it into place after a successful save and a final cancellation check.
+`ExportBomCommand` opens a modal `BomForm`. On first display and on explicit reload it calls `DxfExportServiceImplementation.ReadFilterRows` once. The command owns the returned batch until the dialog closes. Each saved sheet-metal part is keyed by file path. Repeated occurrences increment the quantity. The form receives plain rows and warnings.
 
-The service receives grouped `ExportItem` rows from `DxfExportServiceImplementation.CollectItems`. Both collection and row preparation report progress through `IOperationMonitor` and observe cancellation between items. If the image column is enabled, it reuses an already-open part where possible; otherwise it opens the referenced file invisibly and closes only that document after reading its thumbnail. The table values come from the collected `ExportItem`; dimensions are emitted as `length x width x thickness`, without `mm`, using a comma for decimal fractions. Per-row errors are available through `BomServiceImplementation.Errors`.
+`BomSelection` filters, sorts and checks these rows in memory. Material and numeric thickness each accept multiple choices. A row must match both filters and the text search. The search covers Part Number, detail name and filename. Check state is keyed by path and survives filter changes. Export uses only checked, visible rows in the displayed order. The initial state and reload select all and discard previous filters.
 
-The optional title fields are written only when their cell addresses are configured. Project name is the source document filename without its extension; export date is written as `dd/MM/yyyy`. The writer rejects duplicate title cells and title cells that overlap the data rows. Workbook `SaveAs` is synchronous and cannot report intermediate progress.
+`ReadBomSizes` reads existing flat-pattern dimensions on demand. Preview targets the visible list. Export targets the chosen rows only if the size column is enabled. The batch caches both dimensions and failure messages until reload. Preview never removes rows from the batch. No flat pattern is created and no source document is saved.
 
-`PartInfoServiceImplementation` reads and updates Inventor document properties. The standalone BOM button and the DXF pipeline both call the same service composition in `Services/ServiceContainer.cs`. ClosedXML 0.104.2 is used; Microsoft Excel is not automated or required.
+## Excel settings and output
 
-The user has confirmed that the add-in has been run successfully in Inventor 2027. The repository's automated validation also checks workbook output, image embedding, preservation of unmapped cells and worksheets, and that the source template is not modified. Re-run host checks when changing Inventor document open/close behavior or BOM export.
+The Excel tab still reads and writes the established `BomExportSettings` JSON. Project name and export date are optional A1-style addresses. The image checkbox and image mapping control the same option. Search terms, filters and check state are local to one invocation.
+
+`BomTemplateWriter.PrepareOutput` checks mappings, header addresses, row count, paths and overwrite consent before export reads dimensions or thumbnails. It freezes the target name `BOM_<document stem>_dd-MM-yy.xlsx` and the enabled column numbers. If the destination matches the template, export stops. If an existing file changes after consent, the writer checks length and timestamps before replacing it.
+
+`BomServiceImplementation.ExportSelected` streams rows to `WritePrepared` synchronously on the Inventor STA. The selected part references are reused for images. The compatibility entry point `IBomService.Export` can also work with plain rows. Its fallback indexes open documents once, opens missing files invisibly if necessary and closes only documents it opened. Image or size issues are reported through `Errors`.
+
+ClosedXML writes one workbook, preserving the other sheets and unmapped cells. The first sheet gets the selected fields, consecutive numbering, the source document stem and the optional date in `dd/MM/yyyy`. Dimensions use `length x width x thickness` with a decimal comma. The progress form throttles repainting and accepts cancellation between rows. A synchronous save writes to a temporary file in the output directory. A final cancellation check runs before publishing the workbook.
+
+See [Inventor API verification](./Skill/references/API_VERIFICATION.md) and [release checklist](./RELEASE_CHECKLIST.md).

@@ -1,7 +1,8 @@
 using InventorDxfExporter.Core;
-using System.Drawing.Imaging;
 using Inventor;
+using System.Drawing.Imaging;
 using InventorApplication = Inventor.Application;
+using IOPath = System.IO.Path;
 
 namespace InventorDxfExporter.Services;
 
@@ -23,7 +24,7 @@ public sealed class BomServiceImplementation : IBomService
         var documentName = string.IsNullOrWhiteSpace(document.FullFileName)
             ? document.DisplayName
             : document.FullFileName;
-        return System.IO.Path.GetFileNameWithoutExtension(documentName);
+        return IOPath.GetFileNameWithoutExtension(documentName);
     }
 
     public string Export(
@@ -40,45 +41,9 @@ public sealed class BomServiceImplementation : IBomService
 
         try
         {
-            var rows = new List<BomTemplateRow>(items.Count);
-            var number = 1;
-            foreach (var item in items)
-            {
-                monitor.CancellationToken.ThrowIfCancellationRequested();
-                ArgumentNullException.ThrowIfNull(item);
-                var dimensions = FormatDimensions(item);
-                if (string.IsNullOrWhiteSpace(dimensions) && !string.IsNullOrWhiteSpace(item.FlatPatternSizeIssue))
-                    _errors.Add($"{item.DetailName} (Kích thước): {item.FlatPatternSizeIssue}");
-
-                byte[]? imageData = null;
-                if (settings.Columns.Any(mapping =>
-                    mapping.Enabled && mapping.Field.Equals("Hình ảnh", StringComparison.OrdinalIgnoreCase)))
-                {
-                    try
-                    {
-                        imageData = ReadThumbnail(item.DocumentPath);
-                    }
-                    catch (Exception ex)
-                    {
-                        _errors.Add($"{item.DetailName} (Hình ảnh): {ex.Message}");
-                    }
-                }
-
-                rows.Add(new BomTemplateRow(
-                    number++,
-                    item.PartNumber ?? item.DetailName,
-                    dimensions,
-                    item.Material,
-                    item.Quantity,
-                    imageData,
-                    System.IO.Path.GetFileName(item.DocumentPath),
-                    item.DocumentPath,
-                    BomDimensionFormatter.FormatThicknessDisplay(item.Thickness)));
-                monitor.Report(new OperationProgress(rows.Count, items.Count + 1,
-                    item.DetailName, "Đang thu thập dữ liệu BOM"));
-            }
-
-            return BomTemplateWriter.Write(settings, rows, projectName, DateTime.Now, monitor, confirmOverwrite);
+            monitor.CancellationToken.ThrowIfCancellationRequested();
+            var output = BomTemplateWriter.PrepareOutput(settings, items.Count, projectName, DateTime.Now, confirmOverwrite);
+            return BomTemplateWriter.WritePrepared(output, BuildRows(items, null, monitor, output), monitor);
         }
         catch (OperationCanceledException)
         {
@@ -91,56 +56,107 @@ public sealed class BomServiceImplementation : IBomService
         }
     }
 
-    private static string FormatDimensions(ExportItem item) =>
-        BomDimensionFormatter.Format(item.FlatPatternXmm, item.FlatPatternYmm, item.Thickness);
-
-    private byte[] ReadThumbnail(string documentPath)
+    internal string ExportSelected(
+        IReadOnlyList<ExportItem> items,
+        IReadOnlyDictionary<string, PartDocument> parts,
+        IOperationMonitor monitor,
+        BomOutputPlan output)
     {
-        var fullPath = System.IO.Path.GetFullPath(documentPath);
-        var part = FindOpenPart(fullPath);
-        var openedHere = part is null;
-        if (openedHere)
-        {
-            var openedDocument = _application.Documents.Open(fullPath, false);
-            part = openedDocument as PartDocument;
-            if (part is null)
-            {
-                ((Document)openedDocument).Close(true);
-                throw new InvalidDataException("Tài liệu không phải Part.");
-            }
-        }
+        _errors.Clear();
+        if (items.Count != output.RowCount)
+            throw new InvalidOperationException("Danh sách chi tiết đã thay đổi. Hãy chọn lại trước khi xuất BOM.");
+        return BomTemplateWriter.WritePrepared(output, BuildRows(items, parts, monitor, output), monitor);
+    }
 
-        try
+    // Enumerated synchronously by the writer on Inventor's STA. Do not hold a second
+    // set of PNGs for all rows while ClosedXML builds the workbook in memory.
+    private IEnumerable<BomTemplateRow> BuildRows(
+        IReadOnlyCollection<ExportItem> items,
+        IReadOnlyDictionary<string, PartDocument>? parts,
+        IOperationMonitor monitor,
+        BomOutputPlan output)
+    {
+        var openDocuments = new Lazy<Dictionary<string, Document>>(
+            () => IndexOpenDocuments(monitor.CancellationToken), LazyThreadSafetyMode.None);
+        int number = 0;
+        foreach (var item in items)
         {
-            var thumbnail = part!.Thumbnail
-                ?? throw new InvalidDataException("Tài liệu không có thumbnail.");
-            using var image = PictureDispBridge.ToImage(thumbnail);
-            using var stream = new MemoryStream();
-            image.Save(stream, ImageFormat.Png);
-            return stream.ToArray();
-        }
-        finally
-        {
-            if (openedHere)
-                part!.Close(true);
+            monitor.CancellationToken.ThrowIfCancellationRequested();
+            ArgumentNullException.ThrowIfNull(item);
+            var dimensions = string.Empty;
+            if (output.IncludesDimensions)
+            {
+                dimensions = BomDimensionFormatter.Format(item.FlatPatternXmm, item.FlatPatternYmm, item.Thickness);
+                if (dimensions.Length == 0 && !string.IsNullOrWhiteSpace(item.FlatPatternSizeIssue))
+                    _errors.Add($"{item.DetailName} (Kích thước): {item.FlatPatternSizeIssue}");
+            }
+
+            byte[]? imageData = null;
+            if (output.IncludesImages)
+            {
+                try
+                {
+                    imageData = parts is not null && parts.TryGetValue(item.DocumentPath, out var part)
+                        ? ReadThumbnail(part)
+                        : ReadThumbnailByPath(item.DocumentPath, openDocuments.Value);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _errors.Add($"{item.DetailName} (Hình ảnh): {ex.Message}");
+                }
+            }
+
+            yield return new BomTemplateRow(
+                ++number, item.PartNumber ?? item.DetailName, dimensions, item.Material, item.Quantity, imageData,
+                IOPath.GetFileName(item.DocumentPath), item.DocumentPath,
+                BomDimensionFormatter.FormatThicknessDisplay(item.Thickness));
         }
     }
 
-    private PartDocument? FindOpenPart(string fullPath)
+    private static byte[] ReadThumbnail(PartDocument part)
     {
-        for (var index = 1; index <= _application.Documents.Count; index++)
+        var thumbnail = part.Thumbnail
+            ?? throw new InvalidDataException("Tài liệu không có ảnh xem trước.");
+        using var image = PictureDispBridge.ToImage(thumbnail);
+        using var stream = new MemoryStream();
+        image.Save(stream, ImageFormat.Png);
+        return stream.ToArray();
+    }
+
+    private byte[] ReadThumbnailByPath(string documentPath, IReadOnlyDictionary<string, Document> openDocuments)
+    {
+        var fullPath = IOPath.GetFullPath(documentPath);
+        if (openDocuments.TryGetValue(fullPath, out var existing))
+            return existing is PartDocument part
+                ? ReadThumbnail(part)
+                : throw new InvalidDataException("Tài liệu không phải Part.");
+
+        var openedDocument = _application.Documents.Open(fullPath, false);
+        try
         {
-            if (_application.Documents[index] is not PartDocument part
-                || string.IsNullOrWhiteSpace(part.FullFileName))
-                continue;
-
-            if (string.Equals(
-                System.IO.Path.GetFullPath(part.FullFileName),
-                fullPath,
-                StringComparison.OrdinalIgnoreCase))
-                return part;
+            return openedDocument is PartDocument openedPart
+                ? ReadThumbnail(openedPart)
+                : throw new InvalidDataException("Tài liệu không phải Part.");
         }
+        finally
+        {
+            ((Document)openedDocument).Close(true);
+        }
+    }
 
-        return null;
+    private Dictionary<string, Document> IndexOpenDocuments(CancellationToken token)
+    {
+        var byPath = new Dictionary<string, Document>(StringComparer.OrdinalIgnoreCase);
+        var documents = _application.Documents;
+        int count = documents.Count;
+        for (var index = 1; index <= count; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var document = documents[index];
+            var path = document.FullFileName;
+            if (!string.IsNullOrWhiteSpace(path))
+                byPath.TryAdd(IOPath.GetFullPath(path), document);
+        }
+        return byPath;
     }
 }
