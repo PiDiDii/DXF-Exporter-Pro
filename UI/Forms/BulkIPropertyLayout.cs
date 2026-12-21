@@ -106,7 +106,7 @@ internal static class BulkIPropertyLayout
     {
         prefix.Width = 120;
         digits.Width = 64;
-        return Section("Đổi mã chi tiết theo cấp lắp ráp", Flow(LabeledField("Tiền tố", prefix),
+        return Section("Đổi mã theo loại tài liệu   ·   A – Cụm lắp ráp, P – Chi tiết, T – Tấm kim loại, L – Thư viện", Flow(LabeledField("Tiền tố", prefix),
             LabeledField("Số chữ số hậu tố", digits), overwrite, preview));
     }
 

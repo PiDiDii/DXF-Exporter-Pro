@@ -186,7 +186,6 @@ internal sealed class PreviewDashboardForm : Form
             BendMode = "Chỉ đánh dấu 2 đầu",
             TextAlignment = "Căn giữa",
             TextHeight = 10,
-            TextLineGap = 15,
             TextYOffset = -250,
             ConvFilter = "BRACKET",
             ConvMode = 2,

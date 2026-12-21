@@ -196,11 +196,11 @@ flowchart TD
     C1 --> C2["Gom LINE ở layer IV_BEND_UP / IV_BEND_DOWN<br/>cùng phương, cùng vị trí thành 1 đường chấn"]
     C2 --> C3["Xoá các LINE gốc; tạo lại 2 vạch ngắn ở hai đầu<br/>(đủ chỗ: 2 vạch; ngắn: 1 đoạn giữa; cực ngắn: giữ cả đường)"]
     C3 --> D
-    B -- Không --> D{"AddInfoText?"}
+    B -- Không --> D{"Bật MTEXT hoặc Part Number?"}
     D -- Có --> E["AddInfoTextToDxf"]
-    E --> E1["EnsureInfoLayerAndStyle: thêm layer DXF_INFO và style DXF_INFO_STYLE (txt.shx) vào TABLES"]
+    E --> E1["Tạo layer và style cho các nhãn đã bật"]
     E1 --> E2["Quét lại ENTITIES, tính hộp bao"]
-    E2 --> E3["Chèn 4 TEXT dưới hình: DO DAY, SO LUONG, VAT LIEU, TEN CHI TIET<br/>(bỏ dấu tiếng Việt, căn trái/giữa, cách Y theo TextYOffset)"]
+    E2 --> E3["MTEXT nếu bật ghi độ dày, số lượng, vật liệu (rộng 250 mm, cách dòng 25 mm)<br/>Nếu bật Part Number và TEXT_MARK, chèn mã ở tâm và thêm vào MTEXT nếu có"]
     E3 --> F
     D -- Không --> F["ValidateDxfLines (SECTION/ENTITIES/ENDSEC/EOF, mã nhóm số, có entity)"]
     F -- Sai --> X["Ném InvalidDataException, file đích giữ nguyên"]
@@ -208,7 +208,7 @@ flowchart TD
 ```
 
 - Đơn vị DXF là mm (khác với API cm).
-- `BendUpLen/Inset`, `BendDownLen/Inset`, `TextHeight`, `TextLineGap`, `TextYOffset` đến từ `ExportSettings`.
+- `BendUpLen/Inset`, `BendDownLen/Inset`, `TextHeight`, `TextYOffset` đến từ `ExportSettings`.
 - Mã nguồn add-in hiện tại là nguồn chuẩn; không phụ thuộc vào một iLogic source bên ngoài.
 - Khi ghép các DXF có handle space độc lập, cấp handle duy nhất cho entity được ghép và các nhãn mới, remap handle reference nội bộ của từng nguồn, rồi cập nhật `$HANDSEED`; khác biệt ID của layer record không bị báo nhầm thành xung đột style.
 

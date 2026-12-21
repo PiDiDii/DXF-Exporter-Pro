@@ -5,6 +5,21 @@ internal static class BulkPropertyValidation
 {
     public static void Run()
     {
+        const string prefix = "DB-X3-CAN-";
+        var sheet = BulkDocumentKind.ForPart("{9C464203-9BAE-11D3-8BAD-0060B0CE6BB4}");
+        var part = BulkDocumentKind.ForPart("{4D29B490-49B2-11D0-93C3-7E0706000000}");
+        Assert(sheet.Label == "Tấm kim loại" && sheet.FormatPartNumber(prefix, 10, 2, false) == "DB-X3-CAN-T10",
+            "Sheet metal must use T in the bulk editor.");
+        Assert(BulkDocumentKind.ForPart("{9c464203-9bae-11d3-8bad-0060b0ce6bb4}") == sheet,
+            "Sheet metal subtype matching must ignore GUID casing.");
+        Assert(part.Label == "Chi tiết" && part.FormatPartNumber(prefix, 2, 2, false) == "DB-X3-CAN-P02",
+            "Regular parts must use P and respect the suffix width.");
+        Assert(BulkDocumentKind.Assembly.FormatPartNumber(prefix, 3, 3, false) == "DB-X3-CAN-A003",
+            "Assemblies must use A regardless of depth.");
+        Assert(sheet.FormatPartNumber(prefix, 4, 2, true) == "DB-X3-CAN-L04"
+            && part.FormatPartNumber(prefix, 5, 2, true) == "DB-X3-CAN-L05",
+            "The library marker must take priority over the part subtype.");
+
         var columns = BulkPropertyColumn.Standard;
         string[] headers =
         [

@@ -20,10 +20,9 @@ public sealed class DxfExportForm : Form
     private readonly TextBox _mergeSheetsPerRow = new() { Text = "20", Width = 92, MaxLength = 8 };
     private readonly CheckBox _writeReport = new() { Text = "Xuất file báo cáo .txt sau khi xuất DXF", AutoSize = true };
     private readonly CheckBox _addInfoText = new() { Text = "Chèn MTEXT thông tin vào DXF", AutoSize = true };
-    private readonly CheckBox _insertTextMarkAtCenter = new() { Text = "Chèn Part Number (TEXT_MARK) vào tâm chi tiết", AutoSize = true };
+    private readonly CheckBox _insertTextMarkAtCenter = new() { Text = "Chèn Part Number vào tâm chi tiết, khối thông tin và nhãn dưới chi tiết khi gộp", AutoSize = true };
     private readonly ComboBox _textAlignment = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
     private readonly TextBox _textHeight = Number(10);
-    private readonly TextBox _textLineGap = Number(15);
     private readonly TextBox _textYOffset = Number(-250);
     private readonly Button _settings = UiStyles.CreateButton("Cài đặt");
     private readonly ToolTip _toolTips = new();
@@ -62,7 +61,6 @@ public sealed class DxfExportForm : Form
         _textAlignment.SelectedItem = settings.TextAlignment;
         if (_textAlignment.SelectedIndex < 0) _textAlignment.SelectedIndex = 1;
         _textHeight.Text = settings.TextHeight.ToString("0.###", CultureInfo.CurrentCulture);
-        _textLineGap.Text = settings.TextLineGap.ToString("0.###", CultureInfo.CurrentCulture);
         _textYOffset.Text = settings.TextYOffset.ToString("0.###", CultureInfo.CurrentCulture);
         _mergeDxf.CheckedChanged += (_, _) => UpdateMergeOptions();
         _mergeHorizontal.CheckedChanged += (_, _) => UpdateMergeOptions();
@@ -208,7 +206,11 @@ public sealed class DxfExportForm : Form
         textOptions.SetColumnSpan(_insertTextMarkAtCenter, 2);
         AddTextSetting(textOptions, 2, "Căn lề", _textAlignment);
         AddTextSetting(textOptions, 3, "Cỡ chữ", _textHeight);
-        AddTextSetting(textOptions, 4, "Khoảng cách dòng", _textLineGap);
+        AddTextSetting(textOptions, 4, "DXF_INFO (cố định)", new Label
+        {
+            AutoSize = true,
+            Text = $"Cách dòng {ExportSettings.InfoLineSpacing} mm, rộng {ExportSettings.InfoWidth} mm"
+        });
         AddTextSetting(textOptions, 5, "Lệch Y", _textYOffset);
         textSection.Controls.Add(textOptions);
 
@@ -245,8 +247,7 @@ public sealed class DxfExportForm : Form
                     return;
                 }
             }
-            if (_addInfoText.Checked && (!ValidateTextNumber(_textHeight, "Cỡ chữ", 0.1M, 500M)
-                || !ValidateTextNumber(_textLineGap, "Khoảng cách dòng", 0.1M, 500M)
+            if (_addInfoText.Checked && (!ValidateTextNumber(_textHeight, "Cỡ chữ", 3.75M, 60M)
                 || !ValidateTextNumber(_textYOffset, "Lệch Y", -10000M, 10000M)))
                 return;
             DialogResult = DialogResult.OK;
@@ -280,7 +281,6 @@ public sealed class DxfExportForm : Form
         if (_addInfoText.Checked)
         {
             settings.TextHeight = ReadNumber(_textHeight);
-            settings.TextLineGap = ReadNumber(_textLineGap);
             settings.TextYOffset = ReadNumber(_textYOffset);
         }
         if (_mergeDxf.Checked)
@@ -323,7 +323,6 @@ public sealed class DxfExportForm : Form
     {
         _textAlignment.Enabled = _addInfoText.Checked;
         _textHeight.Enabled = _addInfoText.Checked;
-        _textLineGap.Enabled = _addInfoText.Checked;
         _textYOffset.Enabled = _addInfoText.Checked;
     }
 

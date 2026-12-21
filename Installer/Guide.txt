@@ -42,8 +42,8 @@ XUẤT DXF
 - Lọc theo vật liệu và độ dày, rồi đánh dấu các chi tiết cần xuất.
 - Bấm “Xuất DXF chi tiết đã chọn” để thu thập kích thước và xuất
   các chi tiết được đánh dấu trong danh sách đang hiển thị.
-- Bật MTEXT để ghi độ dày, số lượng, vật liệu và mã chi tiết (Part Number).
-- Bật TEXT_MARK để đặt mã chi tiết vào tâm chi tiết.
+- Bật MTEXT để ghi độ dày, số lượng và vật liệu. Khối thông tin rộng 250 mm, cách dòng 25 mm.
+- Bật Chèn Part Number và layer TEXT_MARK để ghi mã ở tâm chi tiết, trong MTEXT nếu có và dưới chi tiết khi gộp.
 
 XUẤT BOM
 - Chọn tệp Excel mẫu và thư mục lưu. Trong “Danh sách xuất”, lọc theo
@@ -56,6 +56,13 @@ XUẤT BOM
   và được tích sẽ được ghi vào một tệp. “Tải lại” chọn lại tất cả.
 - Tên tệp gồm BOM, tên tài liệu và ngày xuất, ví dụ BOM_LV5.2_16-12-26.xlsx.
   Nếu xuất lại cùng tên, chương trình sẽ hỏi trước khi ghi đè.
+
+SỬA HÀNG LOẠT IPROPERTY
+- Mã theo loại tài liệu gồm tiền tố, chữ cái và số thứ tự. A cho cụm lắp ráp,
+  P cho chi tiết thường, T cho tấm kim loại, L cho tài liệu thư viện.
+- Để sửa mã đã có, bật “Ghi mới hoàn toàn” rồi bấm “Xem trước”.
+  Kiểm tra cột Part Number và chọn các dòng cần ghi trước khi bấm “Áp dụng thay đổi”.
+- Chỉ bật “Cho phép sửa/đổi tên file thư viện” khi cần sửa tài liệu thư viện.
 
 SỬA HOẶC GỠ CÀI ĐẶT
 Đóng Inventor rồi mở lại đúng tệp MSI đã dùng để cài phiên bản hiện tại.

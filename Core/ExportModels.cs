@@ -27,7 +27,8 @@ public sealed class ExportSettings
     public bool AddInfoText { get; set; }
     public string TextAlignment { get; set; } = "Căn giữa";
     public double TextHeight { get; set; } = 10;
-    public double TextLineGap { get; set; } = 15;
+    public const double InfoLineSpacing = 25;
+    public const double InfoWidth = 250;
     public double TextYOffset { get; set; } = -250;
     public bool InsertTextMarkAtCenter { get; set; }
     public bool DeleteIndividualDxfAfterMerge { get; set; }

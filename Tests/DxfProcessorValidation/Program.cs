@@ -488,7 +488,7 @@ try
     var colorInput = Path.Combine(tempDirectory, "color-input.dxf");
     var colorOutput = Path.Combine(tempDirectory, "color-output.dxf");
     File.WriteAllLines(colorInput, CreateLayerDxfForEntityLayer("0", ("0", 7), ("IV_MARK_SURFACE", -7)), DxfProcessor.DxfEncoding());
-    var colorOptions = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3, false, "Căn giữa", 10, 15, -250) with
+    var colorOptions = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3, false, "Căn giữa", 10, -250) with
     {
         LayerColors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["IV_MARK_SURFACE"] = "5" }
     };
@@ -505,7 +505,7 @@ try
     {
     }
 
-    var options = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3, false, "Căn giữa", 10, 15, -250);
+    var options = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3, false, "Căn giữa", 10, -250);
     var malformedInput = Path.Combine(tempDirectory, "malformed.dxf");
     File.WriteAllLines(malformedInput, oddLineCount, DxfProcessor.DxfEncoding());
     try
@@ -565,15 +565,25 @@ try
     var textDxf = CreateDxfWithTables();
     DxfProcessor.AddInfoTextToDxf(textDxf,
         new ExportItem("part.ipt", "Bracket", "SS400", "T2", 3, PartNumber: "PN-42"),
-        "Căn giữa", 10, 15, -20);
+        "Căn giữa", 10, -20);
     Require(DxfProcessor.ValidateDxfLines(textDxf), "MTEXT insertion produced an invalid DXF.");
     Require(DxfProcessor.CountDxfEntities(textDxf) == 2, "The information block was not inserted as one MTEXT entity.");
     Require(textDxf.Contains("DXF_INFO") && textDxf.Contains("DXF_INFO_STYLE"),
         "MTEXT layer/style entries were not added to the DXF tables.");
-    Require(textDxf.Contains("MTEXT")
-        && textDxf.Any(line => string.Equals(
-            line, "DO DAY: 2\\PSO LUONG: 3\\PVAT LIEU: SS400\\PPART NUMBER: PN-42", StringComparison.Ordinal)),
-        "The single MTEXT must contain thickness, quantity, material, and Part Number.");
+    Require(FindEntityProperty(textDxf, "MTEXT", "1") == "DO DAY: 2\\PSO LUONG: 3\\PVAT LIEU: SS400"
+        && !textDxf.Any(line => line.Contains("PN-42")),
+        "Disabling Part Number must keep only thickness, quantity and material.");
+    var unmarkedInput = Path.Combine(tempDirectory, "unmarked.dxf");
+    var unmarkedOutput = Path.Combine(tempDirectory, "unmarked-merged.dxf");
+    File.WriteAllLines(unmarkedInput, textDxf, DxfProcessor.DxfEncoding());
+    new DxfProcessor().Merge(new[] { unmarkedInput }, unmarkedOutput, 0, "Hàng ngang (trái → phải)", 1);
+    var unmarkedMerged = File.ReadAllLines(unmarkedOutput, DxfProcessor.DxfEncoding());
+    Require(DxfProcessor.ValidateDxfLines(unmarkedMerged)
+        && !unmarkedMerged.Any(line => line.Contains("PN-42") || line.Contains("PART NUMBER"))
+        && FindEntityProperty(unmarkedMerged, "MTEXT", "41") == "250"
+        && FindEntityProperty(unmarkedMerged, "MTEXT", "73") == "2"
+        && FindEntityProperty(unmarkedMerged, "MTEXT", "44") == "1.5",
+        "Merged MTEXT must retain 250 mm width, exact 25 mm spacing and no Part Number.");
     Require(GetEntityPropertyValues(textDxf, "MTEXT", "100")
             .SequenceEqual(new[] { "AcDbEntity", "AcDbMText" })
         && GetEntityHandles(textDxf).Count == DxfProcessor.CountDxfEntities(textDxf)
@@ -585,9 +595,13 @@ try
     AddDuplicateTextStyleRecords(customTextDxf, "Text_Mark_CNC");
     DxfProcessor.AddInfoTextToDxf(customTextDxf,
         new ExportItem("part.ipt", "Bracket", "SS400", "T2", 3, PartNumber: "PN-42"),
-        "Căn giữa", 10, 15, -20, "CUSTOM_INFO", "TEXT_MARK", addCenterTextMark: true);
+        "Căn giữa", 12.5, -20, "CUSTOM_INFO", "TEXT_MARK", addCenterTextMark: true);
     Require(FindEntityProperty(customTextDxf, "MTEXT", "7") == "DXF_INFO_STYLE"
         && FindEntityProperty(customTextDxf, "MTEXT", "8") == "CUSTOM_INFO"
+        && FindEntityProperty(customTextDxf, "MTEXT", "1") == "DO DAY: 2\\PSO LUONG: 3\\PVAT LIEU: SS400\\PPART NUMBER: PN-42"
+        && FindEntityProperty(customTextDxf, "MTEXT", "41") == "250"
+        && FindEntityProperty(customTextDxf, "MTEXT", "73") == "2"
+        && FindEntityProperty(customTextDxf, "MTEXT", "44") == "1.2"
         && FindTextEntity(customTextDxf, "PN-42").Layer == "TEXT_MARK"
         && FindTextEntity(customTextDxf, "PN-42").Style == "Text_Mark_CNC"
         && GetLayerProperty(customTextDxf, "TEXT_MARK", "62") == "1"
@@ -616,7 +630,6 @@ try
     exportSettings.InsertTextMarkAtCenter = true;
     exportSettings.TextAlignment = "Căn trái";
     exportSettings.TextHeight = 12.5;
-    exportSettings.TextLineGap = 22;
     exportSettings.TextYOffset = -375;
     exportSettings.ConvFilter = "BRACKET";
     exportSettings.ConvMode = 1;
@@ -631,7 +644,6 @@ try
     Require(reloadedSettings.AddInfoText && reloadedSettings.InsertTextMarkAtCenter
         && reloadedSettings.TextAlignment == "Căn trái"
         && reloadedSettings.TextHeight == 12.5
-        && reloadedSettings.TextLineGap == 22
         && reloadedSettings.TextYOffset == -375
         && reloadedSettings.ConvFilter == "BRACKET" && reloadedSettings.ConvMode == 1
         && !reloadedSettings.ConvWriteLog && !reloadedSettings.ConvAssignInnerFaceAsASide

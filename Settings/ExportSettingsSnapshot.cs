@@ -17,7 +17,6 @@ internal sealed class ExportSettingsSnapshot
     public bool AddInfoText { get; set; }
     public string TextAlignment { get; set; } = "Căn giữa";
     public double TextHeight { get; set; } = 10;
-    public double TextLineGap { get; set; } = 15;
     public double TextYOffset { get; set; } = -250;
     public bool InsertTextMarkAtCenter { get; set; }
     [JsonPropertyName("CenterQuantityPartNumber")]
@@ -56,7 +55,6 @@ internal sealed class ExportSettingsSnapshot
         AddInfoText = settings.AddInfoText,
         TextAlignment = settings.TextAlignment,
         TextHeight = settings.TextHeight,
-        TextLineGap = settings.TextLineGap,
         TextYOffset = settings.TextYOffset,
         InsertTextMarkAtCenter = settings.InsertTextMarkAtCenter,
         DeleteIndividualDxfAfterMerge = settings.DeleteIndividualDxfAfterMerge,
@@ -93,7 +91,6 @@ internal sealed class ExportSettingsSnapshot
         settings.AddInfoText = AddInfoText;
         settings.TextAlignment = TextAlignment;
         settings.TextHeight = TextHeight;
-        settings.TextLineGap = TextLineGap;
         settings.TextYOffset = TextYOffset;
         settings.InsertTextMarkAtCenter = InsertTextMarkAtCenter || LegacyCenterQuantityPartNumber == true;
         settings.DeleteIndividualDxfAfterMerge = DeleteIndividualDxfAfterMerge;

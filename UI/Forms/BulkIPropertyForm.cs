@@ -14,7 +14,6 @@ namespace InventorDxfExporter.UI.Forms;
 
 public sealed class BulkIPropertyForm : Form
 {
-    private const string SheetMetalSubtype = "{9C464203-9BAE-11D3-8BAD-0060B0CE6BB4}";
     private readonly InventorApplication _application;
     private readonly AssemblyDocument _assembly;
     private readonly DataGridView _grid = new()
@@ -48,7 +47,8 @@ public sealed class BulkIPropertyForm : Form
     private readonly List<BulkPropertyColumn> _properties = [.. BulkPropertyColumn.Standard];
     private readonly Dictionary<string, BulkPropertyColumn> _custom = new(StringComparer.OrdinalIgnoreCase);
 
-    private sealed record DocumentRow(Document Document, string FullName, bool IsLibrary, bool CustomLoaded);
+    private sealed record DocumentRow(Document Document, string FullName, BulkDocumentKind? Kind,
+        bool IsLibrary, bool CustomLoaded);
     private sealed record LoadedValue(string Name, object Value);
 
     public BulkIPropertyForm(InventorApplication application)
@@ -142,7 +142,8 @@ public sealed class BulkIPropertyForm : Form
         var clearSelection = UiStyles.CreateButton("Bỏ chọn tất cả");
         clearSelection.Click += (_, _) => SetVisibleChecked(false);
 
-        _kindFilter.Items.AddRange(["Tất cả", "Cụm lắp ráp", "Chi tiết", "Tấm kim loại", "Thư viện"]);
+        _kindFilter.Items.AddRange(["Tất cả", BulkDocumentKind.Assembly.Label, BulkDocumentKind.Part.Label,
+            BulkDocumentKind.SheetMetal.Label, "Thư viện"]);
         _kindFilter.SelectedIndex = 0;
         _kindFilter.SelectedIndexChanged += (_, _) => ApplyFilters();
         _filter.TextChanged += (_, _) => ApplyFilters();
@@ -152,7 +153,7 @@ public sealed class BulkIPropertyForm : Form
         _scope.SelectedIndex = 1;
 
         var previewPartNumbers = UiStyles.CreateButton("Xem trước");
-        previewPartNumbers.Click += (_, _) => PreviewHierarchicalPartNumbers();
+        previewPartNumbers.Click += (_, _) => PreviewPartNumbers();
         var replacePreview = UiStyles.CreateButton("Thay thế (xem trước)");
         replacePreview.Click += (_, _) => FindInColumn(replace: true);
         var tickMatches = UiStyles.CreateButton("Chọn hàng khớp nội dung");
@@ -187,7 +188,7 @@ public sealed class BulkIPropertyForm : Form
             var row = _grid.Rows[rowIndex];
             row.Cells["Checked"].Value = false;
             row.Cells["File"].Value = IOPath.GetFileName(fullName);
-            row.Cells["Kind"].Value = isLibrary ? kind + " (Thư viện)" : kind;
+            row.Cells["Kind"].Value = (kind?.Label ?? "Tài liệu khác") + (isLibrary ? " (Thư viện)" : "");
             row.Cells["Level"].Value = levels[fullName];
             row.Cells["Quantity"].Value = counts[fullName];
             foreach (var property in BulkPropertyColumn.Standard)
@@ -207,7 +208,7 @@ public sealed class BulkIPropertyForm : Form
                     Log($"Không đọc được {IOPath.GetFileName(fullName)} [{property.Header}]. {ex.Message}");
                 }
             }
-            row.Tag = new DocumentRow(document, fullName, isLibrary, LoadCustomProperties(document, row));
+            row.Tag = new DocumentRow(document, fullName, kind, isLibrary, LoadCustomProperties(document, row));
         }
         ApplyFilters();
         _status.Text = "Đã tải " + _grid.Rows.Count + " file.";
@@ -285,13 +286,12 @@ public sealed class BulkIPropertyForm : Form
         }
     }
 
-    private static string GetKind(Document document) =>
+    private static BulkDocumentKind? GetKind(Document document) =>
         document.DocumentType switch
         {
-            DocumentTypeEnum.kAssemblyDocumentObject => "Cụm lắp ráp",
-            DocumentTypeEnum.kPartDocumentObject when document.SubType == SheetMetalSubtype => "Tấm kim loại",
-            DocumentTypeEnum.kPartDocumentObject => "Chi tiết",
-            _ => "Tài liệu khác"
+            DocumentTypeEnum.kAssemblyDocumentObject => BulkDocumentKind.Assembly,
+            DocumentTypeEnum.kPartDocumentObject => BulkDocumentKind.ForPart(document.SubType),
+            _ => null
         };
 
     private static bool IsLibrary(string fullName) =>
@@ -341,6 +341,9 @@ public sealed class BulkIPropertyForm : Form
         SetLoadedValue(cell, original.Name, property.Value);
     }
 
+    private bool ShouldSkip(DataGridViewRow row, DocumentRow documentRow) =>
+        row.Cells["Skip"].Value is true || (documentRow.IsLibrary && !_includeLibrary.Checked);
+
     private void ApplyChanges()
     {
         if (!_grid.EndEdit()) return;
@@ -353,7 +356,7 @@ public sealed class BulkIPropertyForm : Form
         {
             if (row.Tag is not DocumentRow documentRow || Convert.ToBoolean(row.Cells["Checked"].Value ?? false) == false)
                 continue;
-            if (row.Cells["Skip"].Value is true || (documentRow.IsLibrary && !_includeLibrary.Checked))
+            if (ShouldSkip(row, documentRow))
             {
                 skipped++;
                 continue;
@@ -398,15 +401,19 @@ public sealed class BulkIPropertyForm : Form
         var partNumbers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (DataGridViewRow row in _grid.Rows)
         {
-            if (row.Tag is not DocumentRow documentRow) continue;
-            var partNumber = Convert.ToString(row.Cells["PartNumber"].Value, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
+            if (row.Tag is not DocumentRow documentRow || row.Cells["Checked"].Value is not true
+                || ShouldSkip(row, documentRow)) continue;
+            var cell = row.Cells["PartNumber"];
+            if (cell.Tag is not LoadedValue loaded || cell.ErrorText.Length > 0) continue;
+            var partNumber = Convert.ToString(loaded.Value, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
             if (!string.IsNullOrEmpty(partNumber))
                 partNumbers[documentRow.FullName] = partNumber;
         }
         var counters = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (DataGridViewRow row in _grid.Rows)
         {
-            if (row.Tag is not DocumentRow documentRow || documentRow.Document is not AssemblyDocument nestedAssembly) continue;
+            if (row.Tag is not DocumentRow documentRow || documentRow.Document is not AssemblyDocument nestedAssembly
+                || ShouldSkip(row, documentRow)) continue;
             foreach (ComponentOccurrence occurrence in nestedAssembly.ComponentDefinition.Occurrences)
             {
                 try
@@ -482,28 +489,23 @@ public sealed class BulkIPropertyForm : Form
         _status.Text = replace ? $"Đã xem trước {matches.Count} thay đổi." : $"Tìm thấy {matches.Count} hàng khớp.";
     }
 
-    private void PreviewHierarchicalPartNumbers()
+    private void PreviewPartNumbers()
     {
+        if (!_grid.EndEdit()) return;
         var prefix = _prefix.Text.Trim();
         var digits = (int)_digits.Value;
         var sequence = 0;
         foreach (DataGridViewRow row in _grid.Rows)
         {
-            if (row.Tag is not DocumentRow || !row.Visible) continue;
-            if (_overwritePartNumber.Checked || string.IsNullOrWhiteSpace(Convert.ToString(row.Cells["PartNumber"].Value)))
-            {
-                var letter = Convert.ToInt32(row.Cells["Level"].Value) switch
-                {
-                    0 => "A",
-                    1 => "P",
-                    _ => "T"
-                };
-                sequence++;
-                row.Cells["PartNumber"].Value = prefix + letter + sequence.ToString("D" + digits, CultureInfo.InvariantCulture);
-                row.Cells["PartNumber"].Style.BackColor = DrawingColor.FromArgb(255, 246, 204);
-            }
+            if (!row.Visible || row.Tag is not DocumentRow documentRow
+                || documentRow.Kind is null || ShouldSkip(row, documentRow)) continue;
+            var cell = row.Cells["PartNumber"];
+            if (cell.ReadOnly || (!_overwritePartNumber.Checked && !string.IsNullOrWhiteSpace(Convert.ToString(cell.Value))))
+                continue;
+            cell.Value = documentRow.Kind.FormatPartNumber(prefix, ++sequence, digits, documentRow.IsLibrary);
+            cell.Style.BackColor = DrawingColor.FromArgb(255, 246, 204);
         }
-        _status.Text = "Đã xem trước việc đổi mã chi tiết theo cấp lắp ráp.";
+        _status.Text = $"Đã xem trước {sequence} mã theo loại tài liệu.";
     }
 
     private bool ScopeContains(DataGridViewRow row)
@@ -528,12 +530,13 @@ public sealed class BulkIPropertyForm : Form
         {
             var file = Convert.ToString(row.Cells["File"].Value, CultureInfo.InvariantCulture) ?? string.Empty;
             var kind = Convert.ToString(row.Cells["Kind"].Value, CultureInfo.InvariantCulture) ?? string.Empty;
+            var documentRow = row.Tag as DocumentRow;
             var typeMatches = _kindFilter.SelectedIndex switch
             {
-                1 => kind.StartsWith("Cụm lắp ráp", StringComparison.OrdinalIgnoreCase),
-                2 => kind.StartsWith("Chi tiết", StringComparison.OrdinalIgnoreCase),
-                3 => kind.StartsWith("Tấm kim loại", StringComparison.OrdinalIgnoreCase),
-                4 => kind.Contains("Thư viện", StringComparison.OrdinalIgnoreCase),
+                1 => documentRow?.Kind == BulkDocumentKind.Assembly,
+                2 => documentRow?.Kind == BulkDocumentKind.Part,
+                3 => documentRow?.Kind == BulkDocumentKind.SheetMetal,
+                4 => documentRow?.IsLibrary == true,
                 _ => true
             };
             var textMatches = string.IsNullOrWhiteSpace(_filter.Text)

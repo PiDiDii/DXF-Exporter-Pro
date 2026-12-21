@@ -98,7 +98,9 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         string reportPath = string.Empty;
         var mergedInputs = new List<string>();
         var mergedLayoutGroups = new List<string>();
-        var mergedPartNumberLabels = new List<string>();
+        var includePartNumber = settings.InsertTextMarkAtCenter
+            && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "TEXT_MARK", true);
+        var mergedPartNumberLabels = includePartNumber ? new List<string>() : null;
         var mergedRowLabels = new List<string>();
         var layerWarnings = new List<string>();
         var mergedOutputPath = string.Empty;
@@ -201,11 +203,11 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                             var options = new DxfProcessOptions(BuildDxfOptions(settings), settings.BendMode, settings.BendUpLen, settings.BendUpInset,
                                 settings.BendDownLen, settings.BendDownInset,
                                 settings.AddInfoText && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true), settings.TextAlignment,
-                                settings.TextHeight, settings.TextLineGap, settings.TextYOffset,
+                                settings.TextHeight, settings.TextYOffset,
                                 DxfLayerOptionsBuilder.GetInvisibleLayers(settings), DxfLayerOptionsBuilder.GetLayerColors(settings),
                                 DxfLayerOptionsBuilder.GetOutputName(settings, "DXF_INFO"),
                                 DxfLayerOptionsBuilder.GetOutputName(settings, "TEXT_MARK"),
-                                settings.InsertTextMarkAtCenter);
+                                includePartNumber);
                             bendCount += _processor.Process(temporaryDxfPath, postProcessedDxfPath, options, item).BendLinesProcessed;
                             if (settings.MergeDxfFiles)
                             {
@@ -213,7 +215,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                                     individualDxfPaths.Add(individualDxfPath);
                                 mergedInputs.Add(postProcessedDxfPath);
                                 mergedLayoutGroups.Add(DxfMergeLayout.CreateLayoutGroupKey(item));
-                                mergedPartNumberLabels.Add(DxfMergeLayout.CreatePartNumberLabel(item));
+                                mergedPartNumberLabels?.Add(DxfMergeLayout.CreatePartNumberLabel(item));
                                 if (settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
                                     && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true))
                                     mergedRowLabels.Add(DxfMergeLayout.CreateRowLabel(item));
@@ -261,9 +263,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                                 : null,
                         DxfLayerOptionsBuilder.GetLayerColors(settings),
                         null,
-                        DxfLayerOptionsBuilder.IsLayerEnabled(settings, "TEXT_MARK", true)
-                            ? mergedPartNumberLabels
-                            : null,
+                        mergedPartNumberLabels,
                         DxfLayerOptionsBuilder.GetOutputName(settings, "DXF_INFO"),
                         DxfLayerOptionsBuilder.GetOutputName(settings, "TEXT_MARK"));
                     outputLines.AppendLine("OK (GỘP): " + mergedOutputPath);

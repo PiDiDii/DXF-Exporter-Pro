@@ -49,10 +49,10 @@ internal sealed class BulkIPropertyPreviewForm : Form
         data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Description", Width = 140 });
         data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Material", Width = 105 });
         data.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Mã gia công (Custom)", Width = 175 });
-        data.Rows.Add(false, "LV3.iam", "Cụm lắp ráp", 0, 1, false, "", "LV3", "Khung chính", "", "");
-        data.Rows.Add(false, "Khung.ipt", "Tấm kim loại", 1, 2, false, "", "LV3P01", "Khung", "SS400", "GC01");
-        data.Rows.Add(false, "Nắp.ipt", "Tấm kim loại", 1, 1, false, "", "LV3P02", "Nắp", "SUS304", "GC02");
-        data.Rows.Add(false, "TaiGa.ipt", "Chi tiết", 2, 4, false, "", "LV3T01", "Tai gá", "SS400", "GC03");
+        data.Rows.Add(false, "LV3.iam", "Cụm lắp ráp", 0, 1, false, "", "LV3A01", "Khung chính", "", "");
+        data.Rows.Add(false, "Khung.ipt", "Tấm kim loại", 1, 2, false, "", "LV3T02", "Khung", "SS400", "GC01");
+        data.Rows.Add(false, "Nắp.ipt", "Tấm kim loại", 1, 1, false, "", "LV3T03", "Nắp", "SUS304", "GC02");
+        data.Rows.Add(false, "TaiGa.ipt", "Chi tiết", 2, 4, false, "", "LV3P04", "Tai gá", "SS400", "GC03");
         UiStyles.StyleGrid(data);
         foreach (DataGridViewColumn column in data.Columns)
             column.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
