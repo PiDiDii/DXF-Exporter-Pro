@@ -1,5 +1,12 @@
 namespace InventorDxfExporter.Core;
 
+public enum DxfInfoPosition
+{
+    Below,
+    Center,
+    Hidden
+}
+
 public sealed class ExportSettings
 {
     private double _dxfMergeSpacingX = 300;
@@ -24,7 +31,7 @@ public sealed class ExportSettings
     }
     public string DxfMergeOrientation { get; set; } = "Kết hợp ngang + dọc";
     public int DxfMergeSheetsPerRow { get; set; } = 20;
-    public bool AddInfoText { get; set; }
+    public DxfInfoPosition InfoTextPosition { get; set; } = DxfInfoPosition.Below;
     public string TextAlignment { get; set; } = "Căn giữa";
     public double TextHeight { get; set; } = 10;
     public const double InfoLineSpacing = 25;

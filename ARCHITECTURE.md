@@ -200,8 +200,9 @@ flowchart TD
     D -- Có --> E["AddInfoTextToDxf"]
     E --> E1["Tạo layer và style cho các nhãn đã bật"]
     E1 --> E2["Quét lại ENTITIES, tính hộp bao"]
-    E2 --> E3["MTEXT nếu bật ghi độ dày, số lượng, vật liệu (rộng 250 mm, cách dòng 25 mm)<br/>Nếu bật Part Number và TEXT_MARK, chèn mã ở tâm và thêm vào MTEXT nếu có"]
-    E3 --> F
+    E2 --> E3["DXF_INFO rộng 250 mm, cách dòng 25 mm<br/>Phía dưới ghi độ dày, số lượng, vật liệu và Part Number<br/>Tâm chi tiết chỉ ghi số lượng và Part Number<br/>Không hiện bỏ qua MTEXT của chi tiết"]
+    E3 --> E4["TEXT_MARK độc lập, tối đa một mã đỏ ở tâm mỗi chi tiết<br/>Bản gộp dùng lại nhãn từ bản lẻ"]
+    E4 --> F
     D -- Không --> F["ValidateDxfLines (SECTION/ENTITIES/ENDSEC/EOF, mã nhóm số, có entity)"]
     F -- Sai --> X["Ném InvalidDataException, file đích giữ nguyên"]
     F -- Đúng --> G["WriteAtomically: ghi file .tmp rồi File.Copy đè file đích"]

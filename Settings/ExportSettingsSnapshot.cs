@@ -14,7 +14,10 @@ internal sealed class ExportSettingsSnapshot
     public double? DxfMergeSpacingY { get; set; }
     public string DxfMergeOrientation { get; set; } = "Kết hợp ngang + dọc";
     public int DxfMergeSheetsPerRow { get; set; } = 20;
-    public bool AddInfoText { get; set; }
+    public DxfInfoPosition? InfoTextPosition { get; set; }
+    [JsonPropertyName("AddInfoText")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyAddInfoText { get; set; }
     public string TextAlignment { get; set; } = "Căn giữa";
     public double TextHeight { get; set; } = 10;
     public double TextYOffset { get; set; } = -250;
@@ -52,7 +55,7 @@ internal sealed class ExportSettingsSnapshot
         DxfMergeSpacingY = settings.DxfMergeSpacingY,
         DxfMergeOrientation = settings.DxfMergeOrientation,
         DxfMergeSheetsPerRow = settings.DxfMergeSheetsPerRow,
-        AddInfoText = settings.AddInfoText,
+        InfoTextPosition = settings.InfoTextPosition,
         TextAlignment = settings.TextAlignment,
         TextHeight = settings.TextHeight,
         TextYOffset = settings.TextYOffset,
@@ -88,7 +91,9 @@ internal sealed class ExportSettingsSnapshot
         settings.DxfMergeSpacingY = DxfMergeSpacingY ?? DxfMergeSpacing;
         settings.DxfMergeOrientation = DxfMergeOrientation;
         settings.DxfMergeSheetsPerRow = DxfMergeSheetsPerRow;
-        settings.AddInfoText = AddInfoText;
+        settings.InfoTextPosition = InfoTextPosition is { } position && Enum.IsDefined(position)
+            ? position
+            : LegacyAddInfoText == false ? DxfInfoPosition.Hidden : DxfInfoPosition.Below;
         settings.TextAlignment = TextAlignment;
         settings.TextHeight = TextHeight;
         settings.TextYOffset = TextYOffset;

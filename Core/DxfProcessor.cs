@@ -24,7 +24,7 @@ public sealed class DxfProcessor
         int bends = 0;
         if (options.BendMode == "Chỉ đánh dấu 2 đầu") bends = ConvertBendLinesToEndMarks(lines, options);
         ApplyLayerColors(lines, options.LayerColors);
-        if (options.AddInfoText || options.InsertTextMarkAtCenter)
+        if (options.InfoTextPosition != DxfInfoPosition.Hidden || options.InsertTextMarkAtCenter)
             throw new ArgumentException(
                 "Cần ExportItem để chèn MTEXT hoặc TEXT_MARK. Dùng overload Process(inputPath, outputPath, options, item).",
                 nameof(options));
@@ -47,12 +47,13 @@ public sealed class DxfProcessor
         int texts = 0;
         var infoLayerEnabled = options.ExcludedLayers?.Contains(options.InfoLayerName, StringComparer.OrdinalIgnoreCase) != true;
         var partNumberLayerEnabled = options.ExcludedLayers?.Contains(options.PartNumberLayerName, StringComparer.OrdinalIgnoreCase) != true;
-        var addInfoText = options.AddInfoText && infoLayerEnabled;
+        var infoPosition = infoLayerEnabled ? options.InfoTextPosition : DxfInfoPosition.Hidden;
+        var addInfoText = infoPosition != DxfInfoPosition.Hidden;
         var addCenterTextMark = options.InsertTextMarkAtCenter && partNumberLayerEnabled;
         if (addInfoText || addCenterTextMark)
         {
             AddInfoTextToDxf(lines, item, options.TextAlignment, options.TextHeight, options.TextYOffset,
-                options.InfoLayerName, options.PartNumberLayerName, addInfoText, addCenterTextMark);
+                options.InfoLayerName, options.PartNumberLayerName, infoPosition, addCenterTextMark);
             texts = (addInfoText ? 1 : 0) + (addCenterTextMark ? 1 : 0);
         }
         ApplyLayerColors(lines, options.LayerColors);
@@ -380,49 +381,14 @@ public sealed class DxfProcessor
         double textYOffset,
         string infoLayerName = "DXF_INFO",
         string partNumberLayerName = "TEXT_MARK",
-        bool addInfoText = true,
+        DxfInfoPosition infoTextPosition = DxfInfoPosition.Below,
         bool addCenterTextMark = false)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(item);
+        var addInfoText = infoTextPosition != DxfInfoPosition.Hidden;
         if (!addInfoText && !addCenterTextMark)
             return;
-        var entityEnd = -1;
-        var minX = 0.0;
-        var maxX = 0.0;
-        var minY = 0.0;
-        var maxY = 0.0;
-        var hasX = false;
-        var hasY = false;
-        var inEntities = false;
-        for (var index = 0; index < lines.Count - 1; index += 2)
-        {
-            var codeText = lines[index].Trim();
-            var value = lines[index + 1].Trim();
-            if (!int.TryParse(codeText, out var code))
-                continue;
-            if (code == 2 && value.Equals("ENTITIES", StringComparison.OrdinalIgnoreCase))
-                inEntities = true;
-            else if (inEntities && code == 0 && value.Equals("ENDSEC", StringComparison.OrdinalIgnoreCase))
-            {
-                entityEnd = index;
-                break;
-            }
-            else if (inEntities && code is 10 or 11 or 13 or 14
-                && double.TryParse(value, NumberStyles.Float, Invariant, out var x))
-            {
-                if (!hasX) { minX = maxX = x; hasX = true; }
-                else { minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); }
-            }
-            else if (inEntities && code is 20 or 21 or 23 or 24
-                && double.TryParse(value, NumberStyles.Float, Invariant, out var y))
-            {
-                if (!hasY) { minY = maxY = y; hasY = true; }
-                else { minY = Math.Min(minY, y); maxY = Math.Max(maxY, y); }
-            }
-        }
-        if (entityEnd < 0)
-            throw new InvalidDataException("TEXT - Không tìm thấy ranh giới ENTITIES/ENDSEC.");
         var height = Math.Abs(textHeight);
         if (height < 0.1) height = 10;
         // DXF group 44 is relative to single spacing (5/3 of the text height).
@@ -437,37 +403,46 @@ public sealed class DxfProcessor
             EnsureLayerRecord(lines, partNumberLayerName, 1);
             EnsureTextStyle(lines, "Text_Mark_CNC");
         }
-        if (!RefreshMetrics(lines, out entityEnd, out minX, out maxX, out minY, out maxY))
+        if (!RefreshMetrics(lines, out var entityEnd, out var minX, out var maxX, out var minY, out var maxY))
             throw new InvalidDataException("DXF - Không quét lại được ENTITIES sau khi cập nhật TABLES.");
         var insert = new List<string>();
-        var partNumber = CleanTextForDxf(string.IsNullOrWhiteSpace(item.PartNumber) ? item.DetailName : item.PartNumber);
+        var partNumber = DxfMergeLayout.CreatePartNumberLabel(item);
+        var centerX = (minX + maxX) / 2;
+        var centerY = (minY + maxY) / 2;
+        var markHeight = addCenterTextMark ? CalculateCenterTextHeight(maxX - minX, maxY - minY, partNumber) : 0;
+        var markY = centerY;
         if (addInfoText)
         {
-            var labels = new List<string>
+            var centered = infoTextPosition == DxfInfoPosition.Center;
+            var quantity = "SO LUONG: " + item.Quantity.ToString(Invariant);
+            var number = "PART NUMBER: " + partNumber;
+            string[] labels = centered
+                ? [quantity, number]
+                : ["DO DAY: " + CleanTextForDxf(item.Thickness.Replace("T", "")), quantity,
+                    "VAT LIEU: " + CleanTextForDxf(item.Material), number];
+            var x = centerX;
+            var y = centerY;
+            if (!centered)
             {
-                "DO DAY: " + CleanTextForDxf(item.Thickness.Replace("T", "")),
-                "SO LUONG: " + item.Quantity.ToString(Invariant),
-                "VAT LIEU: " + CleanTextForDxf(item.Material)
-            };
-            if (addCenterTextMark)
-                labels.Add("PART NUMBER: " + partNumber);
-            var textWidth = labels.Max(label => height * 0.6 * label.Length);
-            var centerX = (minX + maxX) / 2;
-            var x = textAlignment == "Căn giữa" && textWidth <= maxX - minX
-                ? Math.Clamp(centerX - textWidth / 2, minX, maxX - textWidth)
-                : minX;
-            var insertionY = minY + textYOffset + (labels.Count - 1) * ExportSettings.InfoLineSpacing;
+                var textWidth = labels.Max(label => height * 0.6 * label.Length);
+                x = textAlignment == "Căn giữa" && textWidth <= maxX - minX ? centerX - textWidth / 2 : minX;
+                y = minY + textYOffset + (labels.Length - 1) * ExportSettings.InfoLineSpacing;
+            }
+            else if (addCenterTextMark)
+            {
+                // Center the pair as a single stack, with the separate red mark below MTEXT.
+                var gap = Math.Max(height, markHeight) * 0.3;
+                var infoHeight = height + ExportSettings.InfoLineSpacing;
+                y += (markHeight + gap) / 2;
+                markY -= (infoHeight + gap) / 2;
+            }
             var content = string.Join("\\P", labels.Select(EscapeMTextContent));
-            AddMTextEntity(insert, content, x, insertionY, height, lineSpacingFactor, infoLayerName, "DXF_INFO_STYLE");
+            AddMTextEntity(insert, content, x, y, height, lineSpacingFactor, centered, infoLayerName, "DXF_INFO_STYLE");
         }
         if (addCenterTextMark)
         {
-            var centerX = (minX + maxX) / 2;
-            var centerY = (minY + maxY) / 2;
-            var markHeight = CalculateCenterTextHeight(maxX - minX, maxY - minY, partNumber);
-            var markWidth = markHeight * 0.6 * partNumber.Length;
-            AddTextEntity(insert, partNumber, centerX - markWidth / 2, centerY,
-                markHeight, partNumberLayerName, "Text_Mark_CNC");
+            AddTextEntity(insert, partNumber, centerX, markY, markHeight, partNumberLayerName,
+                "Text_Mark_CNC", centered: true);
         }
         lines.InsertRange(entityEnd, insert);
         var nextHandle = GetNextAvailableHandle(lines);
@@ -489,6 +464,7 @@ public sealed class DxfProcessor
         double y,
         double height,
         double lineSpacingFactor,
+        bool centered,
         string layerName,
         string styleName)
     {
@@ -498,7 +474,7 @@ public sealed class DxfProcessor
             "100", "AcDbMText",
             "10", x.ToString("0.####", Invariant), "20", y.ToString("0.####", Invariant), "30", "0",
             "40", height.ToString("R", Invariant), "41", ExportSettings.InfoWidth.ToString(Invariant),
-            "71", "1", "72", "1", "73", "2", "44", lineSpacingFactor.ToString("R", Invariant)
+            "71", centered ? "5" : "1", "72", "1", "73", "2", "44", lineSpacingFactor.ToString("R", Invariant)
         });
         var chunks = SplitMTextContent(text);
         for (var index = 0; index < chunks.Count - 1; index++)
@@ -538,7 +514,7 @@ public sealed class DxfProcessor
         EnsureTextStyle(lines, "DXF_INFO_STYLE");
         if (!TryFindTableRange(lines, "LAYER", out var layerTableStart, out var layerTableEnd, out _, out _)
             || !HasTableName(lines, layerTableStart, layerTableEnd, layerName))
-            EnsureLayerRecord(lines, layerName, 7);
+            EnsureLayerRecord(lines, layerName, 3);
         return true;
     }
 
@@ -1389,7 +1365,7 @@ public sealed class DxfProcessor
         IReadOnlyList<string> rowLabels,
         string infoLayerName)
     {
-        EnsureLayerRecord(lines, infoLayerName, 7);
+        EnsureLayerRecord(lines, infoLayerName, 3);
         if (!TryFindEntitiesRange(lines, out var _, out var entitiesEnd))
             throw new InvalidDataException("Không tìm thấy ENTITIES để chèn nhãn vật tư.");
 
@@ -1489,7 +1465,8 @@ public sealed class DxfProcessor
         double y,
         double height,
         string layerName = "DXF_INFO",
-        string? styleName = null)
+        string? styleName = null,
+        bool centered = false)
     {
         destination.AddRange(new[]
         {
@@ -1499,7 +1476,12 @@ public sealed class DxfProcessor
         });
         if (!string.IsNullOrWhiteSpace(styleName))
             destination.AddRange(new[] { "7", styleName });
+        if (centered)
+            destination.AddRange(new[] { "72", "1", "11", x.ToString("0.####", Invariant),
+                "21", y.ToString("0.####", Invariant), "31", "0" });
         destination.AddRange(new[] { "100", "AcDbText" });
+        if (centered)
+            destination.AddRange(new[] { "73", "2" });
     }
 
     private static void EnsureLayerRecord(List<string> lines, string layerName, int colorIndex)
@@ -1918,7 +1900,7 @@ public sealed class DxfProcessor
 }
 
 public sealed record DxfProcessOptions(string DxfOptions, string BendMode, double BendUpLen, double BendUpInset,
-    double BendDownLen, double BendDownInset, bool AddInfoText, string TextAlignment, double TextHeight,
+    double BendDownLen, double BendDownInset, DxfInfoPosition InfoTextPosition, string TextAlignment, double TextHeight,
     double TextYOffset, IReadOnlyCollection<string>? ExcludedLayers = null,
     IReadOnlyDictionary<string, string>? LayerColors = null,
     string InfoLayerName = "DXF_INFO", string PartNumberLayerName = "TEXT_MARK",

@@ -42,8 +42,15 @@ XUẤT DXF
 - Lọc theo vật liệu và độ dày, rồi đánh dấu các chi tiết cần xuất.
 - Bấm “Xuất DXF chi tiết đã chọn” để thu thập kích thước và xuất
   các chi tiết được đánh dấu trong danh sách đang hiển thị.
-- Bật MTEXT để ghi độ dày, số lượng và vật liệu. Khối thông tin rộng 250 mm, cách dòng 25 mm.
-- Bật Chèn Part Number và layer TEXT_MARK để ghi mã ở tâm chi tiết, trong MTEXT nếu có và dưới chi tiết khi gộp.
+- Trong “Vị trí chèn text thông tin”, chọn “Phía dưới” để ghi độ dày,
+  số lượng, vật liệu và Part Number. Chọn “Tâm chi tiết” để chỉ ghi
+  số lượng và Part Number. Chọn “Không hiện” để ẩn khối thông tin
+  của từng chi tiết. Khối này rộng 250 mm, cách dòng 25 mm.
+- Bật “Chèn Part Number màu đỏ vào tâm chi tiết” để thêm một mã đỏ
+  riêng, kể cả khi chọn “Không hiện”. Nếu thiếu nhãn, kiểm tra layer
+  DXF_INFO cho khối thông tin và TEXT_MARK cho mã đỏ trong “Cài đặt”.
+- Bản gộp kết hợp ngang và dọc vẫn giữ nhãn vật liệu và độ dày đầu hàng
+  khi layer DXF_INFO được bật.
 
 XUẤT BOM
 - Chọn tệp Excel mẫu và thư mục lưu. Trong “Danh sách xuất”, lọc theo

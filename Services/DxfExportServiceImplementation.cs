@@ -98,10 +98,12 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
         string reportPath = string.Empty;
         var mergedInputs = new List<string>();
         var mergedLayoutGroups = new List<string>();
-        var includePartNumber = settings.InsertTextMarkAtCenter
+        var infoLayerEnabled = DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true);
+        var infoPosition = infoLayerEnabled ? settings.InfoTextPosition : DxfInfoPosition.Hidden;
+        var addRedMark = settings.InsertTextMarkAtCenter
             && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "TEXT_MARK", true);
-        var mergedPartNumberLabels = includePartNumber ? new List<string>() : null;
-        var mergedRowLabels = new List<string>();
+        var mergedRowLabels = settings.DxfMergeOrientation == "Kết hợp ngang + dọc" && infoLayerEnabled
+            ? new List<string>() : null;
         var layerWarnings = new List<string>();
         var mergedOutputPath = string.Empty;
         var individualDxfPaths = new List<string>();
@@ -202,12 +204,12 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                         {
                             var options = new DxfProcessOptions(BuildDxfOptions(settings), settings.BendMode, settings.BendUpLen, settings.BendUpInset,
                                 settings.BendDownLen, settings.BendDownInset,
-                                settings.AddInfoText && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true), settings.TextAlignment,
+                                infoPosition, settings.TextAlignment,
                                 settings.TextHeight, settings.TextYOffset,
                                 DxfLayerOptionsBuilder.GetInvisibleLayers(settings), DxfLayerOptionsBuilder.GetLayerColors(settings),
                                 DxfLayerOptionsBuilder.GetOutputName(settings, "DXF_INFO"),
                                 DxfLayerOptionsBuilder.GetOutputName(settings, "TEXT_MARK"),
-                                includePartNumber);
+                                addRedMark);
                             bendCount += _processor.Process(temporaryDxfPath, postProcessedDxfPath, options, item).BendLinesProcessed;
                             if (settings.MergeDxfFiles)
                             {
@@ -215,10 +217,7 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                                     individualDxfPaths.Add(individualDxfPath);
                                 mergedInputs.Add(postProcessedDxfPath);
                                 mergedLayoutGroups.Add(DxfMergeLayout.CreateLayoutGroupKey(item));
-                                mergedPartNumberLabels?.Add(DxfMergeLayout.CreatePartNumberLabel(item));
-                                if (settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
-                                    && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true))
-                                    mergedRowLabels.Add(DxfMergeLayout.CreateRowLabel(item));
+                                mergedRowLabels?.Add(DxfMergeLayout.CreateRowLabel(item));
                             }
                         }
                         finally { postTimer.Stop(); }
@@ -257,15 +256,9 @@ public sealed class DxfExportServiceImplementation : IDxfExportService
                         settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
                             ? mergedLayoutGroups
                             : null,
-                        settings.DxfMergeOrientation == "Kết hợp ngang + dọc"
-                            && DxfLayerOptionsBuilder.IsLayerEnabled(settings, "DXF_INFO", true)
-                                ? mergedRowLabels
-                                : null,
+                        mergedRowLabels,
                         DxfLayerOptionsBuilder.GetLayerColors(settings),
-                        null,
-                        mergedPartNumberLabels,
-                        DxfLayerOptionsBuilder.GetOutputName(settings, "DXF_INFO"),
-                        DxfLayerOptionsBuilder.GetOutputName(settings, "TEXT_MARK"));
+                        infoLayerName: DxfLayerOptionsBuilder.GetOutputName(settings, "DXF_INFO"));
                     outputLines.AppendLine("OK (GỘP): " + mergedOutputPath);
                     foreach (var warning in mergeWarnings)
                     {

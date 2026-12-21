@@ -19,8 +19,15 @@ public sealed class DxfExportForm : Form
     private readonly RadioButton _mergeGrid = new() { Text = "Kết hợp ngang + dọc", AutoSize = true };
     private readonly TextBox _mergeSheetsPerRow = new() { Text = "20", Width = 92, MaxLength = 8 };
     private readonly CheckBox _writeReport = new() { Text = "Xuất file báo cáo .txt sau khi xuất DXF", AutoSize = true };
-    private readonly CheckBox _addInfoText = new() { Text = "Chèn MTEXT thông tin vào DXF", AutoSize = true };
-    private readonly CheckBox _insertTextMarkAtCenter = new() { Text = "Chèn Part Number vào tâm chi tiết, khối thông tin và nhãn dưới chi tiết khi gộp", AutoSize = true };
+    private static readonly (DxfInfoPosition Position, string Label, string Summary)[] InfoPositions =
+    [
+        (DxfInfoPosition.Below, "Phía dưới", "Độ dày, số lượng, vật liệu và Part Number"),
+        (DxfInfoPosition.Center, "Tâm chi tiết", "Số lượng và Part Number"),
+        (DxfInfoPosition.Hidden, "Không hiện", "Ẩn khối thông tin của từng chi tiết")
+    ];
+    private readonly ComboBox _infoTextPosition = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
+    private readonly Label _infoSummary = new() { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = UiStyles.MutedText };
+    private readonly CheckBox _insertTextMarkAtCenter = new() { Text = "Chèn Part Number màu đỏ vào tâm chi tiết", AutoSize = true };
     private readonly ComboBox _textAlignment = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
     private readonly TextBox _textHeight = Number(10);
     private readonly TextBox _textYOffset = Number(-250);
@@ -55,7 +62,10 @@ public sealed class DxfExportForm : Form
         _mergeVertical.Checked = settings.DxfMergeOrientation == "Hàng dọc (dưới \u2192 trên)";
         _mergeGrid.Checked = !_mergeHorizontal.Checked && !_mergeVertical.Checked;
         _writeReport.Checked = settings.WriteDxfReport;
-        _addInfoText.Checked = settings.AddInfoText;
+        foreach (var choice in InfoPositions)
+            _infoTextPosition.Items.Add(choice.Label);
+        _infoTextPosition.SelectedIndex = Math.Max(0,
+            Array.FindIndex(InfoPositions, choice => choice.Position == settings.InfoTextPosition));
         _insertTextMarkAtCenter.Checked = settings.InsertTextMarkAtCenter;
         _textAlignment.Items.AddRange(new object[] { "Căn trái", "Căn giữa" });
         _textAlignment.SelectedItem = settings.TextAlignment;
@@ -69,8 +79,8 @@ public sealed class DxfExportForm : Form
         _toolTips.SetToolTip(_writeReport, "Ghi báo cáo chi tiết dạng .txt sau mỗi lần chạy xuất DXF.");
         _toolTips.SetToolTip(_reportDirectory, "Thư mục lưu báo cáo .txt. Mặc định dùng thư mục xuất DXF.");
         _toolTips.SetToolTip(_insertTextMarkAtCenter,
-            "Chèn riêng Part Number vào tâm mỗi chi tiết bằng text style Text_Mark_CNC.");
-        _addInfoText.CheckedChanged += (_, _) => UpdateTextOptions();
+            "Nhãn đỏ trên layer TEXT_MARK hoạt động độc lập với khối thông tin DXF_INFO.");
+        _infoTextPosition.SelectedIndexChanged += (_, _) => UpdateTextOptions();
         UpdateTextOptions();
         _overwrite.Items.AddRange(new object[] { "Hỏi trước khi ghi đè", "Ghi đè tự động", "Bỏ qua file đã có" });
         _overwrite.SelectedIndex = settings.OverwriteMode switch
@@ -193,24 +203,27 @@ public sealed class DxfExportForm : Form
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(8, 4, 8, 2),
-            ColumnCount = 2,
+            ColumnCount = 3,
             RowCount = 6
         };
         textOptions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
+        textOptions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
         textOptions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (var row = 0; row < 6; row++)
             textOptions.RowStyles.Add(new RowStyle(SizeType.Percent, 100F / 6));
-        textOptions.Controls.Add(_addInfoText, 0, 0);
-        textOptions.SetColumnSpan(_addInfoText, 2);
+        AddTextSetting(textOptions, 0, "Vị trí chèn text thông tin", _infoTextPosition);
+        textOptions.Controls.Add(_infoSummary, 2, 0);
         textOptions.Controls.Add(_insertTextMarkAtCenter, 0, 1);
-        textOptions.SetColumnSpan(_insertTextMarkAtCenter, 2);
-        AddTextSetting(textOptions, 2, "Căn lề", _textAlignment);
+        textOptions.SetColumnSpan(_insertTextMarkAtCenter, 3);
+        AddTextSetting(textOptions, 2, "Căn lề khi ở phía dưới", _textAlignment);
         AddTextSetting(textOptions, 3, "Cỡ chữ", _textHeight);
-        AddTextSetting(textOptions, 4, "DXF_INFO (cố định)", new Label
+        var infoDimensions = new Label
         {
             AutoSize = true,
             Text = $"Cách dòng {ExportSettings.InfoLineSpacing} mm, rộng {ExportSettings.InfoWidth} mm"
-        });
+        };
+        AddTextSetting(textOptions, 4, "DXF_INFO (cố định)", infoDimensions);
+        textOptions.SetColumnSpan(infoDimensions, 2);
         AddTextSetting(textOptions, 5, "Lệch Y", _textYOffset);
         textSection.Controls.Add(textOptions);
 
@@ -247,8 +260,9 @@ public sealed class DxfExportForm : Form
                     return;
                 }
             }
-            if (_addInfoText.Checked && (!ValidateTextNumber(_textHeight, "Cỡ chữ", 3.75M, 60M)
-                || !ValidateTextNumber(_textYOffset, "Lệch Y", -10000M, 10000M)))
+            if (_textHeight.Enabled && !ValidateTextNumber(_textHeight, "Cỡ chữ", 3.75M, 60M))
+                return;
+            if (_textYOffset.Enabled && !ValidateTextNumber(_textYOffset, "Lệch Y", -10000M, 10000M))
                 return;
             DialogResult = DialogResult.OK;
             Close();
@@ -275,12 +289,13 @@ public sealed class DxfExportForm : Form
         settings.FastMode = _fast.Checked;
         settings.MergeDxfFiles = _mergeDxf.Checked;
         settings.DeleteIndividualDxfAfterMerge = _deleteIndividualDxf.Checked;
-        settings.AddInfoText = _addInfoText.Checked;
+        settings.InfoTextPosition = InfoPositions[_infoTextPosition.SelectedIndex].Position;
         settings.InsertTextMarkAtCenter = _insertTextMarkAtCenter.Checked;
-        settings.TextAlignment = _textAlignment.Text;
-        if (_addInfoText.Checked)
-        {
+        if (settings.InfoTextPosition != DxfInfoPosition.Hidden)
             settings.TextHeight = ReadNumber(_textHeight);
+        if (settings.InfoTextPosition == DxfInfoPosition.Below)
+        {
+            settings.TextAlignment = _textAlignment.Text;
             settings.TextYOffset = ReadNumber(_textYOffset);
         }
         if (_mergeDxf.Checked)
@@ -321,9 +336,12 @@ public sealed class DxfExportForm : Form
 
     private void UpdateTextOptions()
     {
-        _textAlignment.Enabled = _addInfoText.Checked;
-        _textHeight.Enabled = _addInfoText.Checked;
-        _textYOffset.Enabled = _addInfoText.Checked;
+        if (_infoTextPosition.SelectedIndex < 0) return;
+        var choice = InfoPositions[_infoTextPosition.SelectedIndex];
+        _infoSummary.Text = choice.Summary;
+        _textAlignment.Enabled = choice.Position == DxfInfoPosition.Below;
+        _textHeight.Enabled = choice.Position != DxfInfoPosition.Hidden;
+        _textYOffset.Enabled = choice.Position == DxfInfoPosition.Below;
     }
 
     private static void AddTextSetting(TableLayoutPanel layout, int row, string label, Control input)

@@ -182,7 +182,7 @@ internal sealed class PreviewDashboardForm : Form
         var settings = new ExportSettings
         {
             OutputRoot = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            AddInfoText = true,
+            InfoTextPosition = DxfInfoPosition.Below,
             BendMode = "Chỉ đánh dấu 2 đầu",
             TextAlignment = "Căn giữa",
             TextHeight = 10,

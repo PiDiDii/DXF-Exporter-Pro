@@ -41,7 +41,7 @@ layerSettings.LayerSettings["IV_BEND_UP"] = "True";
 layerSettings.LayerSettings["IV_BEND_DOWN"] = "True";
 var fallbackOptions = DxfLayerOptionsBuilder.Build(layerSettings);
 Require(fallbackOptions.Contains("AcadVersion=2010", StringComparison.Ordinal), "The compatible 2010 DXF version was not selected.");
-var infoTextSettings = new ExportSettings { AddInfoText = true };
+var infoTextSettings = new ExportSettings { InfoTextPosition = DxfInfoPosition.Below };
 Require(DxfLayerOptionsBuilder.Build(infoTextSettings).Contains("AcadVersion=2010", StringComparison.Ordinal),
     "MTEXT output must use the compatible 2010 DXF version.");
 Require(fallbackOptions.Contains("BendUpLayer=IV_BEND_UP", StringComparison.Ordinal), "The selected bend-up layer was not mapped.");
@@ -488,7 +488,9 @@ try
     var colorInput = Path.Combine(tempDirectory, "color-input.dxf");
     var colorOutput = Path.Combine(tempDirectory, "color-output.dxf");
     File.WriteAllLines(colorInput, CreateLayerDxfForEntityLayer("0", ("0", 7), ("IV_MARK_SURFACE", -7)), DxfProcessor.DxfEncoding());
-    var colorOptions = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3, false, "Căn giữa", 10, -250) with
+    var options = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3,
+        DxfInfoPosition.Hidden, "Căn giữa", 10, -250);
+    var colorOptions = options with
     {
         LayerColors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["IV_MARK_SURFACE"] = "5" }
     };
@@ -505,7 +507,6 @@ try
     {
     }
 
-    var options = new DxfProcessOptions("", "Giữ nguyên đường dài", 10, 3, 3, 3, false, "Căn giữa", 10, -250);
     var malformedInput = Path.Combine(tempDirectory, "malformed.dxf");
     File.WriteAllLines(malformedInput, oddLineCount, DxfProcessor.DxfEncoding());
     try
@@ -562,6 +563,7 @@ try
     Require(DxfProcessor.ValidateDxfLines(bendDxf), "Bend-line post-processing produced an invalid DXF.");
     Require(DxfProcessor.CountDxfEntities(bendDxf) == 2, "Bend-line conversion did not produce the expected end marks.");
 
+    ValidateInfoPositions(tempDirectory, options);
     var textDxf = CreateDxfWithTables();
     DxfProcessor.AddInfoTextToDxf(textDxf,
         new ExportItem("part.ipt", "Bracket", "SS400", "T2", 3, PartNumber: "PN-42"),
@@ -570,20 +572,8 @@ try
     Require(DxfProcessor.CountDxfEntities(textDxf) == 2, "The information block was not inserted as one MTEXT entity.");
     Require(textDxf.Contains("DXF_INFO") && textDxf.Contains("DXF_INFO_STYLE"),
         "MTEXT layer/style entries were not added to the DXF tables.");
-    Require(FindEntityProperty(textDxf, "MTEXT", "1") == "DO DAY: 2\\PSO LUONG: 3\\PVAT LIEU: SS400"
-        && !textDxf.Any(line => line.Contains("PN-42")),
-        "Disabling Part Number must keep only thickness, quantity and material.");
-    var unmarkedInput = Path.Combine(tempDirectory, "unmarked.dxf");
-    var unmarkedOutput = Path.Combine(tempDirectory, "unmarked-merged.dxf");
-    File.WriteAllLines(unmarkedInput, textDxf, DxfProcessor.DxfEncoding());
-    new DxfProcessor().Merge(new[] { unmarkedInput }, unmarkedOutput, 0, "Hàng ngang (trái → phải)", 1);
-    var unmarkedMerged = File.ReadAllLines(unmarkedOutput, DxfProcessor.DxfEncoding());
-    Require(DxfProcessor.ValidateDxfLines(unmarkedMerged)
-        && !unmarkedMerged.Any(line => line.Contains("PN-42") || line.Contains("PART NUMBER"))
-        && FindEntityProperty(unmarkedMerged, "MTEXT", "41") == "250"
-        && FindEntityProperty(unmarkedMerged, "MTEXT", "73") == "2"
-        && FindEntityProperty(unmarkedMerged, "MTEXT", "44") == "1.5",
-        "Merged MTEXT must retain 250 mm width, exact 25 mm spacing and no Part Number.");
+    Require(FindEntityProperty(textDxf, "MTEXT", "1") == "DO DAY: 2\\PSO LUONG: 3\\PVAT LIEU: SS400\\PPART NUMBER: PN-42",
+        "The default information block must include Part Number even with the red mark disabled.");
     Require(GetEntityPropertyValues(textDxf, "MTEXT", "100")
             .SequenceEqual(new[] { "AcDbEntity", "AcDbMText" })
         && GetEntityHandles(textDxf).Count == DxfProcessor.CountDxfEntities(textDxf)
@@ -626,7 +616,7 @@ try
     var exportSettings = exportSettingsStore.Load();
     Require(exportSettings.OutputRoot != "old-output",
         "Settings from the retired INI format must not be imported.");
-    exportSettings.AddInfoText = true;
+    exportSettings.InfoTextPosition = DxfInfoPosition.Center;
     exportSettings.InsertTextMarkAtCenter = true;
     exportSettings.TextAlignment = "Căn trái";
     exportSettings.TextHeight = 12.5;
@@ -641,7 +631,7 @@ try
     exportSettings.LayerSettings["IV_MARK_SURFACE"] = "True";
     exportSettingsStore.Save(exportSettings);
     var reloadedSettings = exportSettingsStore.Load();
-    Require(reloadedSettings.AddInfoText && reloadedSettings.InsertTextMarkAtCenter
+    Require(reloadedSettings.InfoTextPosition == DxfInfoPosition.Center && reloadedSettings.InsertTextMarkAtCenter
         && reloadedSettings.TextAlignment == "Căn trái"
         && reloadedSettings.TextHeight == 12.5
         && reloadedSettings.TextYOffset == -375
@@ -662,11 +652,28 @@ try
     var legacySettingsPath = Path.Combine(tempDirectory, "legacy-ExportSettings.json");
     File.WriteAllText(legacySettingsPath, "{\"ConvFilter\":\"LEGACY\"}");
     var legacySettings = new ExportSettingsStore(legacySettingsPath).Load();
-    Require(legacySettings.ConvWriteLog
+    Require(legacySettings.InfoTextPosition == DxfInfoPosition.Below
+        && legacySettings.ConvWriteLog
         && legacySettings.ConvAssignInnerFaceAsASide
         && legacySettings.WriteDxfReport
         && string.IsNullOrEmpty(legacySettings.DxfReportFolder),
         "Existing settings without new toggle options must retain their previous enabled behavior.");
+    foreach (bool addInfo in new[] { true, false })
+    {
+        File.WriteAllText(legacySettingsPath, JsonSerializer.Serialize(new
+        {
+            AddInfoText = addInfo, InsertTextMarkAtCenter = !addInfo
+        }));
+        var store = new ExportSettingsStore(legacySettingsPath);
+        var migrated = store.Load();
+        var expectedPosition = addInfo ? DxfInfoPosition.Below : DxfInfoPosition.Hidden;
+        Require(migrated.InfoTextPosition == expectedPosition && migrated.InsertTextMarkAtCenter == !addInfo,
+            "Legacy DXF information and red Part Number choices must migrate independently.");
+        store.Save(migrated);
+        var saved = store.Load();
+        Require(saved.InfoTextPosition == expectedPosition && saved.InsertTextMarkAtCenter == !addInfo,
+            "Saving migrated DXF options changed their behavior.");
+    }
 
     var templatePath = Path.Combine(tempDirectory, "template.xlsx");
     var outputDirectory = Path.Combine(tempDirectory, "bom-output");
@@ -829,6 +836,110 @@ Console.WriteLine("DXF structure and BOM template validation checks passed.");
 static void Require(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static void ValidateInfoPositions(string directory, DxfProcessOptions defaults)
+{
+    var processor = new DxfProcessor();
+    var input = Path.Combine(directory, "info-source.dxf");
+    File.WriteAllLines(input, CreateDxfWithTables(), DxfProcessor.DxfEncoding());
+    string[] numbers = ["PN-42", "PN-43"];
+    var outputs = numbers.Select(number => Path.Combine(directory, number + ".dxf")).ToArray();
+    var merged = Path.Combine(directory, "info-merged.dxf");
+
+    foreach (var position in new[] { DxfInfoPosition.Below, DxfInfoPosition.Center, DxfInfoPosition.Hidden })
+    foreach (var red in new[] { false, true })
+    {
+        var options = defaults with { InfoTextPosition = position, InsertTextMarkAtCenter = red, TextAlignment = "Căn trái" };
+        var showInfo = position != DxfInfoPosition.Hidden;
+        var textCount = (showInfo ? 1 : 0) + (red ? 1 : 0);
+        for (var index = 0; index < numbers.Length; index++)
+        {
+            var item = new ExportItem("part.ipt", "Bracket", "SS400", "T2", 3, PartNumber: numbers[index]);
+            var result = processor.Process(input, outputs[index], options, item);
+            Require(result.Valid && result.TextEntitiesAdded == textCount,
+                $"Unexpected label count for {position}, red={red}.");
+            CheckLabels(outputs[index], [numbers[index]]);
+        }
+        processor.Merge(outputs, merged, 300, "Hàng ngang (trái → phải)", 2);
+        CheckLabels(merged, numbers);
+
+        void CheckLabels(string path, string[] parts)
+        {
+            var lines = File.ReadAllLines(path, DxfProcessor.DxfEncoding());
+            var context = $"{Path.GetFileName(path)}, {position}, red={red}";
+            var entities = GetGroupCodeValues(lines, "0");
+            Require(DxfProcessor.ValidateDxfLines(lines)
+                && entities.Count(value => value == "LINE") == parts.Length
+                && entities.Count(value => value == "MTEXT") == (showInfo ? parts.Length : 0)
+                && entities.Count(value => value == "TEXT") == (red ? parts.Length : 0),
+                $"Geometry or label count changed in {context}.");
+            foreach (var number in parts)
+            {
+                var content = position == DxfInfoPosition.Below
+                    ? @"DO DAY: 2\PSO LUONG: 3\PVAT LIEU: SS400\PPART NUMBER: " + number
+                    : @"SO LUONG: 3\PPART NUMBER: " + number;
+                Require(!showInfo || lines.Contains(content), $"Wrong information for {number} in {context}.");
+                Require(!red || (FindTextEntity(lines, number).Layer == "TEXT_MARK"
+                    && GetLayerProperty(lines, "TEXT_MARK", "62") == "1"), $"Missing red {number} in {context}.");
+            }
+            var bottom = double.Parse(FindEntityProperty(lines, "LINE", "20")!, CultureInfo.InvariantCulture);
+            if (red)
+            {
+                List<string> Marks(string code) => GetEntityPropertyValues(lines, "TEXT", code);
+                Require(Marks("72").SequenceEqual(Enumerable.Repeat("1", parts.Length))
+                    && Marks("73").SequenceEqual(Enumerable.Repeat("2", parts.Length))
+                    && Marks("10").SequenceEqual(Marks("11")) && Marks("20").SequenceEqual(Marks("21")),
+                    $"Red mark insertion and middle-center alignment points must match in {context}.");
+                var leftEdges = GetEntityPropertyValues(lines, "LINE", "10");
+                for (var i = 0; i < parts.Length; i++)
+                {
+                    var mark = FindTextEntity(lines, parts[i]);
+                    var x = double.Parse(mark.X, CultureInfo.InvariantCulture);
+                    var markY = double.Parse(mark.Y, CultureInfo.InvariantCulture);
+                    Require(x == double.Parse(leftEdges[i], CultureInfo.InvariantCulture) + 50
+                        && (position == DxfInfoPosition.Center || markY == bottom + 25),
+                        $"Red Part Number is not centered on {parts[i]} in {context}.");
+                }
+            }
+            if (!showInfo) return;
+            string? Info(string code) => FindEntityProperty(lines, "MTEXT", code);
+            Require(Info("8") == "DXF_INFO" && Info("41") == "250" && Info("73") == "2" && Info("44") == "1.5",
+                $"Expected DXF_INFO with 250 mm width and exact 25 mm spacing in {context}.");
+            var y = double.Parse(Info("20")!, CultureInfo.InvariantCulture);
+            if (position == DxfInfoPosition.Below)
+            {
+                Require(y < bottom, $"Information must sit below the part in {context}.");
+            }
+            else
+            {
+                // The first part spans (0, 0) to (100, 50). Ignore the negative Y offset in center mode.
+                Require(Info("71") == "5" && double.Parse(Info("10")!, CultureInfo.InvariantCulture) == 50,
+                    $"Center mode must use the middle-center attachment in {context}.");
+                if (red)
+                {
+                    var mark = FindTextEntity(lines, parts[0]);
+                    var infoBottom = y - (options.TextHeight + ExportSettings.InfoLineSpacing) / 2;
+                    var markTop = double.Parse(mark.Y, CultureInfo.InvariantCulture)
+                        + double.Parse(mark.Height, CultureInfo.InvariantCulture) / 2;
+                    Require(infoBottom > markTop, $"Centered information overlaps the red mark in {context}.");
+                }
+                else Require(y == 25, $"Information is not centered vertically in {context}.");
+            }
+        }
+    }
+
+    var both = defaults with { InfoTextPosition = DxfInfoPosition.Center, InsertTextMarkAtCenter = true };
+    var bracket = new ExportItem("part.ipt", "Bracket", "SS400", "T2", 3, PartNumber: "PN-42");
+    processor.Process(input, outputs[0], both with { ExcludedLayers = ["TEXT_MARK"] }, bracket);
+    var infoOnly = File.ReadAllLines(outputs[0], DxfProcessor.DxfEncoding());
+    Require(FindEntityProperty(infoOnly, "MTEXT", "1") == @"SO LUONG: 3\PPART NUMBER: PN-42"
+        && FindEntityProperty(infoOnly, "TEXT", "1") is null,
+        "Excluding TEXT_MARK must keep the Part Number in the information block.");
+    processor.Process(input, outputs[1], both with { ExcludedLayers = ["DXF_INFO"] }, bracket);
+    var markOnly = File.ReadAllLines(outputs[1], DxfProcessor.DxfEncoding());
+    Require(FindEntityProperty(markOnly, "MTEXT", "1") is null && FindTextEntity(markOnly, "PN-42").Layer == "TEXT_MARK",
+        "Excluding DXF_INFO must keep the independent red Part Number.");
 }
 
 static (string X, string Y, string Height, string Layer, string Style) FindTextEntity(
@@ -1153,6 +1264,7 @@ static bool AreTableRecordsComplete(IReadOnlyList<string> lines)
 
 static List<string> GetEntityPropertyValues(IReadOnlyList<string> lines, string entityName, string propertyCode)
 {
+    var values = new List<string>();
     var inEntities = false;
     for (var index = 0; index < lines.Count - 1; index += 2)
     {
@@ -1163,16 +1275,15 @@ static List<string> GetEntityPropertyValues(IReadOnlyList<string> lines, string 
             inEntities = true;
             continue;
         }
+        if (inEntities && code == "0" && value == "ENDSEC") break;
         if (!inEntities || code != "0" || !value.Equals(entityName, StringComparison.OrdinalIgnoreCase))
             continue;
 
-        var values = new List<string>();
         for (var property = index + 2; property < lines.Count - 1 && lines[property].Trim() != "0"; property += 2)
             if (lines[property].Trim() == propertyCode)
                 values.Add(lines[property + 1].Trim());
-        return values;
     }
-    return new List<string>();
+    return values;
 }
 
 static List<string> GetEntityHandles(IReadOnlyList<string> lines)
