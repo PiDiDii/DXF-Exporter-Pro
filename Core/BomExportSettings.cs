@@ -7,7 +7,10 @@ public sealed class BomExportSettings
     public string OutputDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     public int StartRow { get; set; } = 11;
     public string ProjectNameCell { get; set; } = string.Empty;
+    public string OrderNameCell { get; set; } = "D2";
     public string ExportDateCell { get; set; } = string.Empty;
+    public string CabinetCountCell { get; set; } = "J2";
+    public string StageCell { get; set; } = "R2";
     public List<BomColumnMapping> Columns { get; set; } = CreateDefaultColumns();
 
     public static IReadOnlyList<string> SupportedFields { get; } =
@@ -29,6 +32,8 @@ public sealed class BomExportSettings
         new("Độ dày", false, "P")
     ];
 }
+
+internal sealed record BomHeader(string OrderName, int? CabinetCount, string StageName);
 
 public sealed class BomColumnMapping
 {

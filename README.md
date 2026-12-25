@@ -23,7 +23,7 @@ Examples/   Công cụ C# đổi Part Number/Browser Name và các rule iLogic c
 - Xuất DXF từ Flat Pattern cho part Sheet Metal hợp lệ; cửa sổ lọc liệt kê chi tiết theo bảng BOM, lọc kết hợp vật liệu + độ dày theo thời gian thực và cho phép chọn từng part. Khối MTEXT `DXF_INFO` rộng 250 mm, cách dòng cố định 25 mm. **Vị trí chèn text thông tin** có ba lựa chọn. **Phía dưới** ghi độ dày, số lượng, vật liệu và Part Number. **Tâm chi tiết** chỉ ghi số lượng và Part Number. **Không hiện** ẩn khối thông tin của từng chi tiết. Ô **Chèn Part Number màu đỏ vào tâm chi tiết** điều khiển riêng nhãn `TEXT_MARK` trên cả DXF lẻ và DXF gộp. Khi cùng bật hai nhãn ở tâm, mã đỏ nằm dưới khối thông tin và cả nhóm được căn giữa. Các MTEXT/TEXT được tạo có subclass marker DXF tương ứng; entity và symbol-table record được cấp handle, table owner/count và tên layer/style được chuẩn hóa, `$HANDSEED` được cập nhật trước khi ghi file. Có thể ghép thành file theo mẫu `<Tên Assembly/Part>_<Vật liệu>_<Độ dày>_Merged.dxf`, đồng thời mặc định vẫn tạo DXF lẻ; nếu file gộp chứa nhiều vật liệu hoặc độ dày khác nhau, phần tương ứng ghi `Mixed`. Tùy chọn xóa DXF lẻ sau khi ghép sẽ tránh tạo file lẻ và thư mục chứa chúng. Bố cục kết hợp sắp theo vật liệu A–Z, độ dày số học rồi số lượng tăng dần; mỗi hàng mới bắt đầu theo nhóm vật liệu + độ dày. Nhãn vật liệu/độ dày cách chi tiết đầu hàng 700 mm, cỡ chữ 35 và cách dòng 100 mm. Nhãn đầu hàng vẫn xuất hiện khi chọn **Không hiện** nếu layer `DXF_INFO` đang bật. DXF được xuất theo phiên bản 2010 để hỗ trợ MTEXT và tăng khả năng tương thích với CAD ([DataIO Autodesk Inventor 2027](https://help.autodesk.com/cloudhelp/2027/ENU/Inventor-API/files/WriteFlatPatternAsDXF_Sample.htm)). Xung đột thuộc tính layer khi ghép được gộp thành một cảnh báo tóm tắt. Tùy chọn TEXT và thông tin DXF nằm ngay cửa sổ Xuất DXF; nút Cài đặt mở phần Layer/đường chấn. Màu ACI từng layer được giữ trong file gộp; khi trùng tên layer, định nghĩa gặp trước được giữ. Các cài đặt DXF nhớ lựa chọn gần nhất.
 - Tùy chọn layer `IV_MARK_SURFACE` (mặc định tắt); khi tắt Tool Center, cả tên `IV_TOOL_CENTER` và biến thể `IV_Tool_center` đều được đưa vào danh sách ẩn.
 - Lệnh Xuất DXF không cập nhật Description/Thickness và không lưu part nguồn; xuất BOM là lệnh riêng.
-- Xuất BOM vào bản sao workbook `.xlsx` mẫu bằng ClosedXML, không cần Microsoft Excel; có xem trước danh sách Part Number/vật liệu/số lượng/kích thước trước khi xuất, tiến trình/hủy, định dạng kích thước `dài x rộng x độ dày` với dấu phẩy thập phân, và tùy chọn ghi Ngày (`dd/MM/yyyy`) cùng Tên dự án vào các ô tiêu đề đã cấu hình. Tên dự án lấy từ tên file tài liệu, không gồm phần mở rộng.
+- [Xuất BOM](#xuất-bom) vào bản sao tệp Excel mẫu bằng ClosedXML. Có thể gán nhiều công đoạn cho từng chi tiết của Assembly tổng, lọc theo vật liệu, độ dày và công đoạn rồi xuất một hoặc nhiều tệp.
 - Convert STEP có tùy chọn ghi log (mặc định bật) và hỏi có mở thư mục log sau khi ghi thành công; Ribbon được kiểm tra và khôi phục tab còn thiếu sau khi chạy lệnh.
 - DXF được hậu xử lý và xác thực trước khi thay file đích. Báo cáo xuất ghi nhận kết quả và lỗi.
 
@@ -151,17 +151,27 @@ Chạy `.\Preview-Settings.ps1` để xem form mà không cần mở Inventor. D
 
 ## Xuất BOM
 
-Xem [danh sách xuất đã lọc theo SS400 và 1,5 mm](./docs/BOM-Danh-sach.png) và [thiết lập Excel với địa chỉ B2, G2](./docs/BOM-Thiet-lap.png). Hai ảnh dùng dữ liệu minh họa.
+Xem [danh sách chi tiết](./docs/BOM-Danh-sach.png), [thiết lập Excel](./docs/BOM-Thiet-lap.png) và [bảng kiểm tra trước khi xuất](./docs/BOM-Cong-doan.png). Các ảnh dùng dữ liệu minh họa.
 
-1. Chọn **Xuất BOM** trong Part hoặc Assembly. Chọn tệp mẫu `.xlsx` và thư mục lưu. Cửa sổ hiển thị trước tên tệp kết quả.
-2. Trong **Danh sách xuất**, chọn một hoặc nhiều vật liệu và độ dày. Ví dụ, chọn **SS400** và **1,5 mm** để giữ đúng các tấm SS400 dày 1,5 mm. Chọn **Tất cả** ở một bộ lọc để bỏ điều kiện đó. Có thể tìm thêm theo Part Number, tên chi tiết hoặc tên tệp.
-3. Tích các dòng cần xuất. **Chọn các dòng đang hiện** và **Bỏ chọn các dòng đang hiện** chỉ tác động đến kết quả đang xem. **Xóa bộ lọc** giữ nguyên các dấu tích. **Tải lại** đọc lại tài liệu, xóa bộ lọc và chọn lại tất cả. Mỗi lần mở lệnh cũng bắt đầu với tất cả các chi tiết kim loại tấm hợp lệ đã lưu.
-4. Bấm **Xem kích thước** nếu muốn kiểm tra trước các dòng đang hiện. Khi xuất, chương trình tự đọc kích thước còn thiếu nếu bật cột này. Chi tiết chưa trải phẳng vẫn được kê với kích thước trống và có cảnh báo. Tắt **Xuất hình ảnh** khi không cần ảnh.
-5. Trong **Thiết lập Excel**, nhập dòng bắt đầu, chọn các cột và nhập trực tiếp địa chỉ ô tên dự án, ngày xuất như `B2`, `G2`. Có thể tắt từng ô. **Lưu cài đặt** giữ đường dẫn và bố cục Excel cho lần sau.
-6. Kiểm tra số loại, tổng số lượng rồi bấm **Xuất BOM**. Chỉ các dòng đang hiện và được tích được ghi vào **một tệp Excel**, theo thứ tự trên bảng và đánh số lại từ 1. Số lượng của từng chi tiết trong cụm lắp ráp được giữ nguyên.
+1. Mở Assembly tổng của một tủ, bấm **Xuất BOM** rồi chọn mẫu `.xlsx` và thư mục lưu. Kiểm tra tên đơn hàng và số tủ. Nếu Stock Number trống hoặc chứa mã, nhập số nguyên dương cho lần xuất này. Việc sửa hai ô trên cửa sổ BOM không đổi iProperties gốc.
+2. Trong **Quản lý công đoạn**, thêm mã và tên, sửa hoặc sắp xếp thứ tự. Nhấp đúp ô **Công đoạn** của một dòng hoặc nhấn F2 để tích một hay nhiều công đoạn.
+3. Để gán hàng loạt, dùng Ctrl hoặc Shift chọn nhiều dòng rồi bấm **Gán … dòng đã chọn**. Cũng có thể lọc theo vật liệu, độ dày, công đoạn hoặc tên rồi bấm **Gán … dòng đang hiện**. Chọn thêm, gỡ, thay thế hoặc xóa các công đoạn. Dấu tích ở cột **Xuất** chỉ quyết định dòng đưa vào Excel.
+4. Bấm **Áp dụng công đoạn** rồi lưu Assembly trong Inventor để giữ phân công cho lần sau. Dấu * báo thay đổi chưa áp dụng. Có thể xuất từ bản phân công tạm. **Lưu cài đặt** chỉ lưu đường dẫn và bố cục Excel.
+5. Lọc và tích những dòng cần xuất. Nhiều lựa chọn trong cùng một bộ lọc được kết hợp theo điều kiện “hoặc”. Các bộ lọc khác nhau áp dụng đồng thời. **Xóa bộ lọc** giữ dấu tích. **Tải lại** đọc lại Assembly, xóa bộ lọc và tích lại tất cả. Bấm **Xem kích thước** nếu cần. Chi tiết chưa trải phẳng vẫn được kê với kích thước trống và cảnh báo.
+6. Giữ **Tách theo công đoạn** ở trạng thái tắt để xuất một BOM tổng hoặc BOM đã lọc. Bật tùy chọn này để tạo từng tệp theo công đoạn, sau đó chọn thêm **Vật liệu** và/hoặc **Độ dày** nếu cần. **Xem và xuất** liệt kê tên tệp, số lượng mỗi tủ, tổng theo số tủ và các tệp sẽ ghi đè. Chọn **Quay lại** để sửa phân công hoặc xuất nhóm **Chưa gán** riêng.
 
-Mặc định chương trình ghi vào trang tính đầu tiên từ dòng 11 với STT (A), Tên chi tiết theo Part Number (C), Hình ảnh (D), Kích thước (E), Vật liệu (K), Số lượng (M). Cài đặt đã lưu vẫn được ưu tiên.
+**Cách tính số lượng.** Cùng một tệp IPT lắp hai lần trong tủ và đi qua Cắt, Chấn sẽ có số lượng 2 ở mỗi BOM công đoạn. Với 5 tủ, mỗi tổ cần xử lý 10 cái. BOM tổng chỉ tính 10 cái. Khi chỉ lọc Cắt, chương trình chỉ tạo BOM Cắt cho các dòng được tích. Mỗi Assembly tổng lưu danh mục và phân công riêng theo đường dẫn chi tiết. Sau khi đổi tên hoặc di chuyển riêng tệp IPT, kiểm tra **Chưa gán**. Khi mở Part riêng lẻ, lệnh vẫn xuất một tệp và bỏ qua các trường của Assembly.
 
-Tên tệp có dạng `BOM_<tên tài liệu>_dd-MM-yy.xlsx`. Ví dụ, khi xuất từ `LV5.2.iam` ngày 16/12/26, chương trình tạo `BOM_LV5.2_16-12-26.xlsx`. Dấu gạch ngang thay cho dấu gạch chéo trong tên tệp Windows. Nếu tệp đã tồn tại, chương trình hỏi trước khi ghi đè. Tệp mẫu, worksheet khác và các ô không ánh xạ được giữ nguyên. Tiến trình được cập nhật khi thu thập chi tiết, chuẩn bị từng hàng và ghi workbook. Thao tác lưu workbook của ClosedXML là đồng bộ.
+### Thiết lập Excel cho mẫu vật tư chính
 
-Với cùng tài liệu và cùng ngày, bản đầy đủ và bản đã lọc có cùng tên tệp. Nếu muốn giữ cả hai, chọn hai thư mục lưu khác nhau.
+| Ô | Nội dung |
+|---|---|
+| B2 | Tên hạng mục lấy từ tên tệp gốc, bỏ phần mở rộng |
+| D2 | Tên đơn hàng từ Project của Assembly tổng |
+| G2 | Ngày xuất dạng dd/MM/yyyy |
+| J2 | Số tủ từ Stock Number, ghi dưới dạng số |
+| R2 | Tên công đoạn, “Chưa gán” hoặc “Tổng hợp” |
+
+Trên trang tính đầu tiên, chọn dòng bắt đầu 5. Dùng A cho STT, B cho Part Number, C cho kích thước, D cho độ dày, E cho vật liệu, G cho số lượng trong một tủ và Q cho ảnh nếu cần. Giữ công thức ở A, H và P. H nhân G với J2. Khi vượt 80 dòng, chương trình mở rộng bảng theo mẫu, dời phần ký duyệt và điều chỉnh vùng in. Cấu hình cũ khớp mẫu này được bổ sung D2, J2, R2 và chuyển cột ảnh từ P sang Q. Với mẫu cũ khác, kiểm tra và bật các ô mới nếu cần. Cấu hình chưa từng lưu vẫn dùng bố cục chung bắt đầu từ dòng 11.
+
+Tên tệp tổng có dạng `BOM_<tên tài liệu>_dd-MM-yy.xlsx`. Tệp tách nhóm có thêm mã, tên công đoạn và các tiêu chí tách, ví dụ `BOM_APF5.1_CD01_Cắt_SS400_1,5mm_22-12-26.xlsx`. Bộ lọc có thể cho ra cùng tên tệp với lần xuất trước. Kiểm tra danh sách ghi đè hoặc chọn thư mục khác để giữ cả hai. Nếu hủy giữa chừng, tệp đã hoàn tất được giữ lại và chương trình liệt kê tệp còn thiếu.

@@ -73,6 +73,91 @@ internal static class BomSelectionValidation
         Expect(0, 1, 2, 3, 4, 5);
         selection.SetItems([]);
         Expect();
+        ValidateStages(items);
         Console.WriteLine("BOM selection validation passed.");
+    }
+
+    private static void ValidateStages(ExportItem[] items)
+    {
+        const string assembly = @"D:\Projects\Panel.iam";
+        var stages = BomStages.Parse("", assembly);
+        var cut = new BomStage("CD01", "Cắt");
+        var bend = new BomStage("CD02", "Chấn");
+        stages.SetCatalog([cut, bend]);
+        stages.SetFor(items[0].DocumentPath, [bend, cut, cut]);
+        stages.SetFor(items[1].DocumentPath, [cut]);
+        stages.SetFor(@"E:\Library\Suppressed.ipt", [bend]);
+        var selection = new BomSelection();
+        selection.SetStages(stages);
+        selection.SetItems(items);
+        if (!selection.Choices(BomColumn.Stage).SequenceEqual(new[]
+            { (cut.Key, 2), (bend.Key, 1), (BomStages.Unassigned, 4) }))
+            throw new Exception("Stage counts should deduplicate membership and omit suppressed parts.");
+        selection.ToggleFilter(BomColumn.Stage, bend.Key);
+        selection.ToggleFilter(BomColumn.Stage, cut.Key);
+        if (!selection.SelectedItems.SequenceEqual(items.Take(2)) || selection.SelectedItems.Sum(item => item.Quantity) != 7)
+            throw new Exception("Union of stage filters should count each part once.");
+        selection.ToggleFilter(BomColumn.Stage, cut.Key);
+        if (!selection.FilteredStages.SequenceEqual([bend]) || !selection.SelectedItems.SequenceEqual([items[0]]))
+            throw new Exception("Selecting a stage must not pick up the part's other stages.");
+        selection.ToggleFilter(BomColumn.Stage, null);
+        selection.ToggleFilter(BomColumn.Stage, BomStages.Unassigned);
+        selection.ToggleFilter(BomColumn.Material, "ss400");
+        selection.ToggleFilter(BomColumn.Thickness, "10");
+        if (!selection.SelectedItems.SequenceEqual([items[2]]) || selection.FilteredStages.Count != 0)
+            throw new Exception("The unassigned filter must combine with material and thickness.");
+        selection.SetChecked(items[2], false);
+        stages.Edit(selection.VisibleItems, BomStageEdit.Add, [bend]);
+        selection.RefreshStages();
+        if (selection.VisibleItems.Count != 0 || !stages.For("C.ipt").Contains(bend) || stages.For("D.ipt").Count > 0)
+            throw new Exception("Visible-only stage assignment must be independent of export ticks.");
+
+        selection.ClearFilters();
+        stages.Edit([items[0], items[1]], BomStageEdit.Add, [bend]);
+        stages.Edit([items[1]], BomStageEdit.Remove, [cut]);
+        stages.Edit([items[2]], BomStageEdit.Clear, []);
+        stages.Edit([items[3]], BomStageEdit.Replace, [cut]);
+        var renamed = cut with { Code = "CD03", Name = "Cắt laser" };
+        selection.ToggleFilter(BomColumn.Stage, cut.Key);
+        stages.SetCatalog([bend, renamed]);
+        selection.RefreshStages();
+        if (!selection.SelectedItems.SequenceEqual([items[0], items[3]]) || !selection.FilteredStages.SequenceEqual([renamed]))
+            throw new Exception("Editing the catalog should retain stage identity.");
+        selection.ClearFilters();
+        if (selection.SelectedItems.Contains(items[2]) || stages.For("C.ipt").Count > 0)
+            throw new Exception("Editing stages must preserve unchecked parts.");
+        var json = stages.Serialize();
+        var copy = BomStages.Parse(json, @"D:\Moved\Cabinet.iam");
+        if (!copy.For(@"d:\moved\A\tấm.IPT").SequenceEqual([bend, renamed])
+            || !copy.For(@"D:\Moved\B\Tấm.ipt").SequenceEqual([bend])
+            || !copy.For(@"E:\Library\Suppressed.ipt").SequenceEqual([bend])
+            || copy.For(@"D:\Projects\A\Tấm.ipt").Count > 0
+            || BomStages.Parse(json, assembly).Serialize() != json)
+            throw new Exception("Stage storage should round-trip relative paths and preserve absent references.");
+        copy.SetCatalog([renamed]);
+        if (copy.For(@"B\Tấm.ipt").Count > 0 || !copy.For(@"A\Tấm.ipt").SequenceEqual([renamed]))
+            throw new Exception("Removing a stage should only remove its own memberships.");
+        var unsaved = BomStages.Parse("", "");
+        unsaved.SetCatalog([cut]);
+        unsaved.SetFor(@"D:\Other\Part.ipt", [cut]);
+        if (!BomStages.Parse(unsaved.Serialize(), assembly).For(@"D:\Other\Part.ipt").SequenceEqual([cut]))
+            throw new Exception("New assemblies require absolute paths until saved.");
+        try
+        {
+            stages.SetCatalog([bend, new BomStage(" cd02 ", "Gấp")]);
+            throw new Exception("Duplicate stage code accepted.");
+        }
+        catch (ArgumentException) { }
+        if (stages.Serialize() != json) throw new Exception("Invalid catalog changed assignments.");
+        foreach (var invalid in new[] { "{", "null", "{}", json.Replace("\"Version\":1", "\"Version\":7"),
+            json.Replace(bend.Id.ToString(), Guid.Empty.ToString()) })
+        {
+            try
+            {
+                BomStages.Parse(invalid, assembly);
+                throw new Exception("Invalid stage information accepted.");
+            }
+            catch (InvalidDataException) { }
+        }
     }
 }

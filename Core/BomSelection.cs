@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace InventorDxfExporter.Core;
 
-internal enum BomColumn { PartNumber, DetailName, Material, Thickness, Quantity, Size }
+internal enum BomColumn { PartNumber, DetailName, Material, Thickness, Quantity, Size, Stage }
 
 /// <summary>Filter and sort a single BOM snapshot without touching Inventor.</summary>
 internal sealed class BomSelection
@@ -13,6 +13,7 @@ internal sealed class BomSelection
     private readonly HashSet<string> _excludedPaths = new(IgnoreCase);
     private readonly HashSet<string> _materials = new(IgnoreCase);
     private readonly HashSet<string> _thicknesses = new(IgnoreCase);
+    private readonly HashSet<string> _stageKeys = new(IgnoreCase);
     private Row[] _rows = [];
     private string _search = "";
 
@@ -25,19 +26,48 @@ internal sealed class BomSelection
         public string Material { get; } = MaterialName(item.Material);
         public decimal? Millimetres { get; } = ParseThickness(item.Thickness);
         public string Thickness => FormatThickness(Millimetres);
+        public IReadOnlyList<BomStage> Stages { get; set; } = [];
+        public string StageText => Stages.Count switch
+        {
+            0 => BomStages.Unassigned,
+            1 => Stages[0].ToString(),
+            _ => string.Join(", ", Stages.Select(stage => stage.Code))
+        };
+        public IEnumerable<string> StageKeys =>
+            Stages.Count == 0 ? [BomStages.Unassigned] : Stages.Select(stage => stage.Key);
     }
 
     public int Count => _rows.Length;
-    public bool HasFilters => _search.Length > 0 || _materials.Count > 0 || _thicknesses.Count > 0;
+    public bool HasFilters => _search.Length > 0 || _materials.Count > 0 || _thicknesses.Count > 0 || HasStageFilter;
+    public BomStages? Stages { get; private set; }
+    public bool HasStageFilter => _stageKeys.Count > 0;
+    public IReadOnlyList<BomStage> FilteredStages =>
+        Stages?.Catalog.Where(stage => !HasStageFilter || _stageKeys.Contains(stage.Key)).ToArray() ?? [];
     public IReadOnlyList<Row> VisibleRows { get; private set; } = [];
     public IReadOnlyList<ExportItem> VisibleItems { get; private set; } = [];
     public IReadOnlyList<ExportItem> SelectedItems { get; private set; } = [];
     public BomColumn? SortColumn { get; private set; }
     public bool Descending { get; private set; }
 
+    public void SetStages(BomStages? stages)
+    {
+        Stages = stages;
+        _stageKeys.Clear();
+        RefreshStages();
+    }
+
+    public void RefreshStages()
+    {
+        var keys = Stages?.Catalog.Select(stage => stage.Key) ?? [];
+        _stageKeys.IntersectWith(keys.Append(BomStages.Unassigned));
+        foreach (var row in _rows)
+            row.Stages = Stages?.For(row.Item.DocumentPath) ?? [];
+        Refresh();
+    }
+
     public void SetItems(IReadOnlyList<ExportItem> items)
     {
-        _rows = items.Select(item => new Row(item)).ToArray();
+        _rows = items.Select(item => new Row(item) { Stages = Stages?.For(item.DocumentPath) ?? [] }).ToArray();
         _excludedPaths.Clear();
         SortColumn = null;
         Descending = false;
@@ -72,6 +102,7 @@ internal sealed class BomSelection
         _search = "";
         _materials.Clear();
         _thicknesses.Clear();
+        _stageKeys.Clear();
         Refresh();
     }
 
@@ -79,6 +110,7 @@ internal sealed class BomSelection
     {
         BomColumn.Material => _materials,
         BomColumn.Thickness => _thicknesses,
+        BomColumn.Stage => _stageKeys,
         _ => throw new ArgumentOutOfRangeException(nameof(field))
     };
 
@@ -90,7 +122,12 @@ internal sealed class BomSelection
         if (value is null) selected.Clear();
         else
         {
-            var key = field == BomColumn.Material ? MaterialName(value) : FormatThickness(ParseThickness(value));
+            var key = field switch
+            {
+                BomColumn.Material => MaterialName(value),
+                BomColumn.Thickness => FormatThickness(ParseThickness(value)),
+                _ => value
+            };
             if (!selected.Remove(key)) selected.Add(key);
         }
         Refresh();
@@ -103,9 +140,18 @@ internal sealed class BomSelection
         var counts = new Dictionary<string, int>(IgnoreCase);
         foreach (var row in _rows.Where(row => Matches(row, except: field)))
         {
-            var value = field == BomColumn.Material ? row.Material : row.Thickness;
-            counts[value] = counts.GetValueOrDefault(value) + 1;
+            IEnumerable<string> values = field switch
+            {
+                BomColumn.Stage => row.StageKeys,
+                BomColumn.Material => [row.Material],
+                _ => [row.Thickness]
+            };
+            foreach (var value in values)
+                counts[value] = counts.GetValueOrDefault(value) + 1;
         }
+        if (field == BomColumn.Stage)
+            return (Stages?.Catalog.Select(stage => stage.Key) ?? []).Append(BomStages.Unassigned)
+                .Select(key => (key, counts.GetValueOrDefault(key)));
         foreach (var value in Filter(field)) counts.TryAdd(value, 0);
         var ordered = field == BomColumn.Material
             ? counts.Keys.OrderBy(key => key == Unknown).ThenBy(key => key, IgnoreCase)
@@ -143,6 +189,7 @@ internal sealed class BomSelection
     private bool Matches(Row row, BomColumn? except = null) =>
         (except == BomColumn.Material || _materials.Count == 0 || _materials.Contains(row.Material))
         && (except == BomColumn.Thickness || _thicknesses.Count == 0 || _thicknesses.Contains(row.Thickness))
+        && (except == BomColumn.Stage || !HasStageFilter || row.StageKeys.Any(_stageKeys.Contains))
         && (_search.Length == 0 || row.PartNumber.Contains(_search, StringComparison.OrdinalIgnoreCase)
             || row.Item.DetailName.Contains(_search, StringComparison.OrdinalIgnoreCase)
             || row.FileName.Contains(_search, StringComparison.OrdinalIgnoreCase));
@@ -160,6 +207,7 @@ internal sealed class BomSelection
             BomColumn.Material => Sorted(row => row.Material, IgnoreCase),
             BomColumn.Thickness => Sorted(row => row.Millimetres),
             BomColumn.Quantity => Sorted(row => row.Item.Quantity),
+            BomColumn.Stage => Sorted(row => row.StageText, IgnoreCase),
             BomColumn.Size => Sorted(row => (row.Item.FlatPatternXmm, row.Item.FlatPatternYmm, row.Millimetres)),
             _ => rows
         }).ToArray();

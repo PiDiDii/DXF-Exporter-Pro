@@ -84,6 +84,10 @@ Chỉ dùng bản sao của assembly/part thử nghiệm; giữ nguyên file ngu
 
 ### BOM và metadata
 
+- [ ] Kiểm tra Project ở D2, Stock Number dạng số ở J2, tên công đoạn ở R2. Thử số tủ trống, bằng 0, có chữ và có số 0 ở đầu.
+- [ ] Gán một IPT lặp lại cho hai công đoạn. Kiểm tra số lượng tại mỗi công đoạn và BOM tổng. Lưu, mở lại Assembly và kiểm tra cùng IPT trong Assembly khác.
+- [ ] Thử gán theo dòng tô chọn và theo dòng đang hiện, lọc nhiều công đoạn kết hợp vật liệu và độ dày. Kiểm tra nhóm chưa gán, từ chối ghi đè và hủy giữa đợt xuất.
+- [ ] Với mẫu vật tư chính, kiểm tra ảnh ở Q, công thức A/H/P, vùng in và chữ ký cho BOM dưới và trên 80 dòng.
 - [ ] Mở cấu hình cũ, kiểm tra đường dẫn, địa chỉ ô và ánh xạ. Bật tắt ảnh từ cả hai tab. Thử cột trùng và ô tiêu đề nằm trong vùng ghi.
 - [ ] Kết hợp SS400 với 1,5 mm, chọn thêm nhiều giá trị, tìm theo tên tệp, thay đổi thứ tự và bỏ chọn từng dòng. Xác nhận chỉ một tệp được ghi, đúng dòng hiện và được tích, STT liên tục, tổng số lượng chính xác.
 - [ ] Xem kích thước rồi đổi lọc và xóa bộ lọc. Kiểm tra các dòng ẩn còn nguyên, số đo được dùng lại và “Tải lại” đưa danh sách về trạng thái chọn tất cả.

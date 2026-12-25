@@ -36,9 +36,6 @@ public sealed class ExportBomCommand
         var project = BomServiceImplementation.GetProjectName(document);
         using var form = new BomForm(settings, project, store.Save);
         DxfExportBatch<PartDocument>? batch = null;
-        string? path = null;
-        int exported = 0;
-        long total = 0;
 
         // This modal command owns all document references and the dimension cache.
         // Do not narrow the source batch when the user previews a filtered selection.
@@ -46,7 +43,14 @@ public sealed class ExportBomCommand
         {
             var loaded = _services.DxfExport.ReadFilterRows(document, monitor);
             var rows = loaded.Items;
-            form.SetItems(rows, Warnings(loaded, rows));
+            if (document is AssemblyDocument assembly)
+            {
+                var source = new BomAssemblyService(assembly);
+                var stages = BomStages.Parse(source.ReadAssignments(), assembly.FullFileName);
+                form.SetItems(rows, Warnings(loaded, rows), stages, source.OrderName, source.StockNumber,
+                    source.ApplyAssignments);
+            }
+            else form.SetItems(rows, Warnings(loaded, rows));
             batch = loaded;
         });
         form.SizesRequested += (_, _) =>
@@ -60,14 +64,22 @@ public sealed class ExportBomCommand
         {
             var selected = form.SelectedItems;
             if (batch is null || selected.Count == 0) return;
-            BomOutputPlan output;
+            IReadOnlyList<BomExportFile> files;
             try
             {
-                output = BomTemplateWriter.PrepareOutput(settings, selected.Count, project, form.ExportDate,
-                    existing => MessageBox.Show(form,
-                        $"Tệp BOM đã tồn tại.\r\n\r\n{existing}\r\n\r\nBạn có muốn ghi đè tệp này không?",
-                        "Xác nhận ghi đè BOM", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-                        MessageBoxDefaultButton.Button2) == DialogResult.Yes);
+                files = BomExportBatch.Prepare(settings, project, form.ExportDate, form.Groups, form.OrderName,
+                    form.CabinetCount, document is AssemblyDocument, outputs =>
+                    {
+                        if (form.SplitStages || form.HasDraft)
+                        {
+                            using var preview = new BomBatchPreviewForm(outputs, selected, form.CabinetCount, form.HasDraft);
+                            return preview.ShowDialog(form) == DialogResult.OK;
+                        }
+                        return !outputs[0].ReplacesFile || MessageBox.Show(form,
+                            $"Tệp BOM đã tồn tại.\r\n\r\n{outputs[0].Output.OutputPath}\r\n\r\nBạn có muốn ghi đè tệp này không?",
+                            "Xác nhận ghi đè BOM", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                            MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                    });
             }
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
@@ -76,30 +88,55 @@ public sealed class ExportBomCommand
                 return;
             }
 
-            if (Run(form, "Xuất BOM", monitor =>
+            var written = new List<string>();
+            var warnings = new List<string>();
+            var success = Run(form, "Xuất BOM", monitor =>
             {
                 var rows = selected;
-                if (output.IncludesDimensions)
+                if (files[0].Output.IncludesDimensions)
                 {
                     rows = _services.DxfExport.ReadBomSizes(batch, selected, monitor);
                     form.UpdateSizes(rows);
                 }
+                var byPath = rows.ToDictionary(row => row.DocumentPath, StringComparer.OrdinalIgnoreCase);
                 var parts = new Dictionary<string, PartDocument>(StringComparer.OrdinalIgnoreCase);
-                if (output.IncludesImages)
+                if (files[0].Output.IncludesImages)
                     foreach (var row in rows) parts.Add(row.DocumentPath, batch.Works[row.DocumentPath].Document);
-                path = _services.Bom.ExportSelected(rows, parts, monitor, output);
-                exported = rows.Count;
-                total = rows.Sum(row => (long)row.Quantity);
-            }))
-                form.DialogResult = DialogResult.OK;
-        };
 
-        if (form.ShowDialog(owner) != DialogResult.OK || path is null) return;
-        var messages = _services.Bom.Errors;
-        var summary = $"Đã xuất {exported} loại chi tiết, tổng số lượng {total}.";
-        if (messages.Count > 0) summary += $" Có {messages.Count} cảnh báo.";
-        var details = messages.Count == 0 ? path : path + "\r\n\r\n" + string.Join(IOEnvironment.NewLine, messages);
-        UiStyles.ShowOperationResult(owner, "Kết quả xuất BOM", summary, details, System.IO.Path.GetDirectoryName(path));
+                for (var i = 0; i < files.Count; i++)
+                {
+                    monitor.CancellationToken.ThrowIfCancellationRequested();
+                    var file = files[i];
+                    var groupRows = file.Group.Items.Select(item => byPath[item.DocumentPath]).ToArray();
+                    try
+                    {
+                        var progress = new BomExportBatch.FileProgress(monitor, i, files.Count);
+                        written.Add(_services.Bom.ExportSelected(groupRows, parts, progress, file.Output));
+                        warnings.AddRange(_services.Bom.Errors.Select(error => $"{file.FileName} — {error}"));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        throw new IOException($"Không xuất được {file.FileName}.\r\n{ex.Message}", ex);
+                    }
+                }
+            });
+            if (!success && written.Count == 0) return;
+            var quantity = selected.Sum(row => (long)row.Quantity);
+            var quantities = form.CabinetCount is int cabinets
+                ? $"{quantity} cái/tủ, {cabinets} tủ cần {(decimal)quantity * cabinets:0} cái"
+                : $"số lượng {quantity}";
+            var summary = success
+                ? $"Đã xuất {written.Count} tệp, {selected.Count} loại vật tư, {quantities}."
+                : $"Đã dừng. Giữ lại {written.Count}/{files.Count} tệp đã xuất.";
+            if (warnings.Count > 0) summary += $" Có {warnings.Count} cảnh báo.";
+            var details = string.Join(IOEnvironment.NewLine, written);
+            if (!success)
+                details += "\r\n\r\nChưa xuất\r\n" + string.Join(IOEnvironment.NewLine, files.Skip(written.Count).Select(f => f.FileName));
+            if (warnings.Count > 0) details += "\r\n\r\n" + string.Join(IOEnvironment.NewLine, warnings);
+            UiStyles.ShowOperationResult(form, "Kết quả xuất BOM", summary, details, System.IO.Path.GetDirectoryName(written[0]));
+            if (success && !form.HasDraft) form.DialogResult = DialogResult.OK;
+        };
+        form.ShowDialog(owner);
     }
 
     private static IEnumerable<string> Warnings(DxfExportBatch<PartDocument> batch, IReadOnlyList<ExportItem> rows)

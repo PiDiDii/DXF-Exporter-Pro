@@ -9,6 +9,7 @@ HoleMatcherValidation.Run();
 BulkPropertyValidation.Run();
 DxfSelectionValidation.Run();
 BomSelectionValidation.Run();
+BomGroupingValidation.Run();
 BomWriterValidation.Run();
 
 var valid = new[]
@@ -704,7 +705,7 @@ try
     var bomSettingsStore = new BomExportSettingsStore(bomSettingsPath);
     bomSettingsStore.Save(bomSettings);
     var reloadedBomSettings = bomSettingsStore.Load();
-    Require(reloadedBomSettings.SchemaVersion == 2
+    Require(reloadedBomSettings.SchemaVersion == 3
         && reloadedBomSettings.ProjectNameCell == "A7"
         && reloadedBomSettings.ExportDateCell == "M8"
         && reloadedBomSettings.Columns.All(mapping =>

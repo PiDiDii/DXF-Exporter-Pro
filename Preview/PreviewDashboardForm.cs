@@ -98,6 +98,8 @@ internal sealed class PreviewDashboardForm : Form
         var settings = new BomExportSettings
         {
             ProjectNameCell = "B2", ExportDateCell = "G2", StartRow = 5,
+            Columns = [new("STT", true, "A"), new("Tên chi tiết", true, "B"), new("Hình ảnh", false, "Q"),
+                new("Kích thước", true, "C"), new("Độ dày", true, "D"), new("Vật liệu", true, "E"), new("Số lượng", true, "G")],
             TemplatePath = @"D:\Mẫu\BOM vật tư chính.xlsx", OutputDirectory = @"D:\Dự án\Bảng kê"
         };
         ExportItem[] parts =
@@ -109,8 +111,19 @@ internal sealed class PreviewDashboardForm : Form
             new(@"C:\Mau\Khung.ipt", "Khung trái", "SS400", "T2", 2, 350, 210, PartNumber: "LV5.2_T05")
         ];
         using var form = new BomForm(settings, "LV5.2", null);
-        form.ReloadRequested += (_, _) => form.SetItems(parts.Select(
-            p => p with { FlatPatternXmm = null, FlatPatternYmm = null }).ToArray(), []);
+        form.ReloadRequested += (_, _) =>
+        {
+            var stages = BomStages.Parse("", @"C:\Mau\LV5.2.iam");
+            var cut = new BomStage("CD01", "Cắt");
+            var bend = new BomStage("CD02", "Chấn");
+            stages.SetCatalog([cut, bend]);
+            stages.SetFor(parts[0].DocumentPath, [cut, bend]);
+            stages.SetFor(parts[1].DocumentPath, [cut, bend]);
+            stages.SetFor(parts[2].DocumentPath, [cut]);
+            stages.SetFor(parts[3].DocumentPath, [bend]);
+            form.SetItems(parts.Select(p => p with { FlatPatternXmm = null, FlatPatternYmm = null }).ToArray(),
+                [], stages, "Đơn hàng mẫu", "10");
+        };
         form.SizesRequested += (_, _) => form.UpdateSizes(
             parts.Where(p => form.VisibleItems.Any(row => row.DocumentPath == p.DocumentPath)).ToArray());
         form.ShowDialog(this);

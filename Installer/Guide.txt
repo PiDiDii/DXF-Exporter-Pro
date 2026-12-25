@@ -53,16 +53,23 @@ XUẤT DXF
   khi layer DXF_INFO được bật.
 
 XUẤT BOM
-- Chọn tệp Excel mẫu và thư mục lưu. Trong “Danh sách xuất”, lọc theo
-  vật liệu, độ dày và tìm kiếm. Chọn nhiều giá trị nếu cần.
-- Bấm “Xem kích thước” để kiểm tra các dòng đang hiện. Có thể tắt
-  “Xuất hình ảnh” khi chỉ cần số liệu.
-- Trong “Thiết lập Excel”, chọn cột, dòng bắt đầu và nhập địa chỉ ô
-  tên dự án, ngày xuất (ví dụ B2, G2).
-- Kiểm tra tổng số lượng, bấm “Xuất BOM”. Chỉ các dòng đang hiện
-  và được tích sẽ được ghi vào một tệp. “Tải lại” chọn lại tất cả.
-- Tên tệp gồm BOM, tên tài liệu và ngày xuất, ví dụ BOM_LV5.2_16-12-26.xlsx.
-  Nếu xuất lại cùng tên, chương trình sẽ hỏi trước khi ghi đè.
+- Mở Assembly tổng, chọn tệp Excel mẫu và thư mục lưu. Kiểm tra tên
+  đơn hàng (Project) và số tủ (Stock Number). Số tủ phải là số nguyên
+  dương. Sửa hai ô ở đây chỉ thay đổi thông tin trên bản xuất.
+- Trong “Quản lý công đoạn”, thêm mã và tên từng công đoạn. Nhấp đúp
+  ô “Công đoạn” để gán một hoặc nhiều công đoạn cho một chi tiết.
+  Dùng Ctrl hoặc Shift để chọn nhiều dòng, hoặc lọc rồi gán tất cả
+  dòng đang hiện. Dấu tích cột “Xuất” chỉ dùng để chọn dòng xuất.
+- Bấm “Áp dụng công đoạn”, sau đó lưu Assembly trong Inventor để giữ
+  phân công. “Lưu cài đặt” chỉ lưu cấu hình Excel và đường dẫn.
+- Trong “Thiết lập Excel”, kiểm tra tên hạng mục B2, đơn hàng D2, ngày
+  G2, số tủ J2 và công đoạn R2. Với mẫu vật tư chính, bắt đầu ở dòng 5,
+  ghi số lượng mỗi tủ ở G và đặt hình ảnh ở Q. Cột H tự nhân G với J2.
+- Chỉ những dòng đang hiện và có dấu tích được xuất. Chọn “Tách theo
+  công đoạn” để tạo từng tệp, có thể tách thêm theo vật liệu và độ dày.
+  Kiểm tra nhóm “Chưa gán” và các tệp sẽ ghi đè trước khi xác nhận.
+- Một chi tiết có thể có mặt ở nhiều công đoạn. Để xem tổng vật tư
+  không trùng, xóa bộ lọc, tích đủ các dòng và bỏ “Tách theo công đoạn”.
 
 SỬA HÀNG LOẠT IPROPERTY
 - Mã theo loại tài liệu gồm tiền tố, chữ cái và số thứ tự. A cho cụm lắp ráp,

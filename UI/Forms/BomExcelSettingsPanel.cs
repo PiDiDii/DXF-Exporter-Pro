@@ -14,10 +14,16 @@ internal sealed class BomExcelSettingsPanel : UserControl
     {
         Minimum = 1, Maximum = LastRow, Width = 98, AccessibleName = "Dòng bắt đầu ghi"
     };
-    private readonly CheckBox _projectEnabled = new() { Text = "Tên dự án", AutoSize = true };
+    private readonly CheckBox _projectEnabled = new() { Text = "Tên hạng mục", AutoSize = true };
+    private readonly CheckBox _orderEnabled = new() { Text = "Tên đơn hàng (Project)", AutoSize = true };
     private readonly CheckBox _dateEnabled = new() { Text = "Ngày xuất", AutoSize = true };
-    private readonly TextBox _projectCell = CreateAddressBox("Ô tên dự án", "B2");
+    private readonly CheckBox _countEnabled = new() { Text = "Số tủ (Stock Number)", AutoSize = true };
+    private readonly CheckBox _stageEnabled = new() { Text = "Công đoạn", AutoSize = true };
+    private readonly TextBox _projectCell = CreateAddressBox("Ô tên hạng mục", "B2");
+    private readonly TextBox _orderCell = CreateAddressBox("Ô tên đơn hàng", "D2");
     private readonly TextBox _dateCell = CreateAddressBox("Ô ngày xuất", "G2");
+    private readonly TextBox _countCell = CreateAddressBox("Ô số tủ", "J2");
+    private readonly TextBox _stageCell = CreateAddressBox("Ô công đoạn", "R2");
     private readonly Label _hint = UiStyles.CreateMutedLabel(Hint);
     private readonly DataGridView _grid = new()
     {
@@ -37,7 +43,10 @@ internal sealed class BomExcelSettingsPanel : UserControl
         Margin = Padding.Empty;
         _startRow.Value = Math.Clamp(settings.StartRow, 1, LastRow);
         BindAddress(_projectEnabled, _projectCell, settings.ProjectNameCell);
+        BindAddress(_orderEnabled, _orderCell, settings.OrderNameCell);
         BindAddress(_dateEnabled, _dateCell, settings.ExportDateCell);
+        BindAddress(_countEnabled, _countCell, settings.CabinetCountCell);
+        BindAddress(_stageEnabled, _stageCell, settings.StageCell);
 
         var layout = new TableLayoutPanel
         {
@@ -77,6 +86,8 @@ internal sealed class BomExcelSettingsPanel : UserControl
 
     public event EventHandler? ImageEnabledChanged;
     public event EventHandler? ColumnsChanged;
+    internal bool OrderNameEnabled => _orderEnabled.Checked;
+    internal bool CabinetCountEnabled => _countEnabled.Checked;
     public bool HasEnabledColumns => _grid.Rows.Cast<DataGridViewRow>().Any(row => row.Cells["Enabled"].Value is true);
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool ImageEnabled
@@ -95,13 +106,14 @@ internal sealed class BomExcelSettingsPanel : UserControl
 
     private void BindAddress(CheckBox enabled, TextBox cell, string address)
     {
-        cell.Text = address;
         enabled.Checked = !string.IsNullOrWhiteSpace(address);
+        cell.Text = enabled.Checked ? address : cell.PlaceholderText;
         cell.Enabled = enabled.Checked;
         enabled.CheckedChanged += (_, _) =>
         {
             cell.Enabled = enabled.Checked;
             ClearError();
+            ColumnsChanged?.Invoke(this, EventArgs.Empty);
         };
         cell.TextChanged += (_, _) => ClearError();
     }
@@ -111,15 +123,17 @@ internal sealed class BomExcelSettingsPanel : UserControl
         var strip = new TableLayoutPanel
         {
             Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 6, RowCount = 1, Margin = new Padding(0, 2, 0, 10)
+            ColumnCount = 6, RowCount = 2, Margin = new Padding(0, 2, 0, 10)
         };
         Control[] controls = [UiStyles.CreateFieldLabel("Dòng bắt đầu ghi"), _startRow,
-            _projectEnabled, _projectCell, _dateEnabled, _dateCell];
+            _projectEnabled, _projectCell, _dateEnabled, _dateCell,
+            _stageEnabled, _stageCell, _orderEnabled, _orderCell, _countEnabled, _countCell];
+        for (var i = 0; i < strip.ColumnCount; i++)
+            strip.ColumnStyles.Add(i % 2 == 0 ? new ColumnStyle(SizeType.AutoSize) : new ColumnStyle(SizeType.Percent, 100f / 3));
         for (var i = 0; i < controls.Length; i++)
         {
-            strip.ColumnStyles.Add(i % 2 == 0 ? new ColumnStyle(SizeType.AutoSize) : new ColumnStyle(SizeType.Percent, 100f / 3));
             controls[i].Anchor = AnchorStyles.Left;
-            strip.Controls.Add(controls[i], i, 0);
+            strip.Controls.Add(controls[i], i % strip.ColumnCount, i / strip.ColumnCount);
         }
         return strip;
     }
@@ -173,10 +187,18 @@ internal sealed class BomExcelSettingsPanel : UserControl
         if (!int.TryParse(_startRow.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var start)
             || start is < 1 or > LastRow || rowCount > LastRow - start + 1)
             return Error(_startRow, "Chọn dòng bắt đầu từ 1 đến 1.048.576 và để đủ chỗ cho các dòng đã chọn.");
-        if (!TryAddress(_projectEnabled, _projectCell, start, rowCount, out var project)
-            || !TryAddress(_dateEnabled, _dateCell, start, rowCount, out var date)) return false;
-        if (project.Length > 0 && project == date)
-            return Error(_dateCell, "Tên dự án và ngày xuất cần được ghi vào hai ô khác nhau.");
+        var addresses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        bool ReadCell(CheckBox option, TextBox input, out string address)
+        {
+            if (!TryAddress(option, input, start, rowCount, out address)) return false;
+            if (address.Length == 0 || addresses.TryAdd(address, option.Text)) return true;
+            return Error(input, $"“{option.Text}” và “{addresses[address]}” cùng dùng ô {address}. Hãy đổi một trong hai ô.");
+        }
+        if (!ReadCell(_projectEnabled, _projectCell, out var project)
+            || !ReadCell(_orderEnabled, _orderCell, out var order)
+            || !ReadCell(_dateEnabled, _dateCell, out var date)
+            || !ReadCell(_countEnabled, _countCell, out var count)
+            || !ReadCell(_stageEnabled, _stageCell, out var stage)) return false;
 
         var columns = new List<BomColumnMapping>();
         var used = new Dictionary<int, string>();
@@ -201,7 +223,10 @@ internal sealed class BomExcelSettingsPanel : UserControl
 
         settings.StartRow = start;
         settings.ProjectNameCell = project;
+        settings.OrderNameCell = order;
         settings.ExportDateCell = date;
+        settings.CabinetCountCell = count;
+        settings.StageCell = stage;
         settings.Columns = columns;
         ClearError();
         return true;

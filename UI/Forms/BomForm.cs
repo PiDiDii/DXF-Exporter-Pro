@@ -23,6 +23,20 @@ internal sealed class BomForm : Form
     };
     private readonly BomSelectionPanel _list = new() { Dock = DockStyle.Fill };
     private readonly BomExcelSettingsPanel _excel;
+    private readonly TextBox _order = CreatePathField("Tên đơn hàng (Project)");
+    private readonly TextBox _count = new() { AccessibleName = "Số tủ (Stock Number)", Width = 92, Anchor = AnchorStyles.Left };
+    private readonly Button _apply = UiStyles.CreateButton("Áp dụng công đoạn");
+    private readonly CheckBox _split = new() { Text = "Tách theo công đoạn", AutoSize = true };
+    private readonly CheckBox _material = new() { Text = "Vật liệu", AutoSize = true, Enabled = false };
+    private readonly CheckBox _thickness = new() { Text = "Độ dày", AutoSize = true, Enabled = false };
+    private readonly TableLayoutPanel _assemblyBar = CreateBar(4, Padding.Empty);
+    private readonly FlowLayoutPanel _modes = new()
+    {
+        AutoSize = true, WrapContents = false, Margin = Padding.Empty, Anchor = AnchorStyles.Left
+    };
+    private BomStages? _stages;
+    private string _baseline = "";
+    private Action<string>? _applyAssignments;
     private readonly Button _sizes = UiStyles.CreateButton("Xem kích thước");
     private readonly Button _export = UiStyles.CreateButton("Xuất BOM", primary: true);
     private readonly LinkLabel _warnings = new()
@@ -42,13 +56,26 @@ internal sealed class BomForm : Form
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         MinimizeBox = false;
-        ClientSize = new Size(1100, 720);
-        MinimumSize = new Size(900, 610);
+        ClientSize = new Size(1170, 785);
+        MinimumSize = new Size(970, 665);
 
         _template.Text = settings.TemplatePath;
         _folder.Text = settings.OutputDirectory;
         _excel = new BomExcelSettingsPanel(settings);
         _list.SelectionChanged += (_, _) => UpdateActions();
+        _list.StagesChanged += (_, _) =>
+        {
+            HasDraft = _stages is not null && _baseline != _stages.Serialize();
+            UpdateActions();
+        };
+        _apply.Click += (_, _) => ApplyStages();
+        _split.CheckedChanged += (_, _) =>
+        {
+            _material.Enabled = _thickness.Enabled = _split.Checked;
+            UpdateActions();
+        };
+        _material.CheckedChanged += (_, _) => UpdateActions();
+        _thickness.CheckedChanged += (_, _) => UpdateActions();
         _excel.ColumnsChanged += (_, _) => UpdateActions();
         _tabs.TabPages.Add(CreatePage("Danh sách xuất", _list));
         _tabs.TabPages.Add(CreatePage("Thiết lập Excel", _excel));
@@ -68,8 +95,11 @@ internal sealed class BomForm : Form
         root.Controls.Add(_tabs, 0, 2);
         root.Controls.Add(CreateActions(), 0, 3);
         Controls.Add(root);
-        UpdateFileName();
         UpdateActions();
+        FormClosing += (_, e) =>
+        {
+            if (e.CloseReason == CloseReason.UserClosing && !ConfirmDiscard()) e.Cancel = true;
+        };
         Shown += (_, _) => ReloadRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -79,9 +109,25 @@ internal sealed class BomForm : Form
     internal DateTime ExportDate { get; private set; }
     internal IReadOnlyList<ExportItem> SelectedItems => _list.SelectedItems;
     internal IReadOnlyList<ExportItem> VisibleItems => _list.VisibleItems;
+    internal string OrderName => _order.Text.Trim();
+    internal int? CabinetCount => _stages is not null && _excel.CabinetCountEnabled
+        && BomGrouping.TryCabinetCount(_count.Text, out int count) ? count : null;
+    internal bool HasDraft { get; private set; }
+    internal bool SplitStages => _stages is not null && _split.Checked;
+    internal IReadOnlyList<BomGroup> Groups => BomGrouping.Build(SelectedItems, _stages, _list.FilteredStages,
+        _list.HasStageFilter, SplitStages, _material.Checked, _thickness.Checked);
 
-    internal void SetItems(IReadOnlyList<ExportItem> items, IEnumerable<string> messages)
+    internal void SetItems(IReadOnlyList<ExportItem> items, IEnumerable<string> messages,
+        BomStages? stages = null, string orderName = "", string stockNumber = "", Action<string>? apply = null)
     {
+        _order.Text = orderName;
+        _count.Text = stockNumber;
+        _applyAssignments = apply;
+        _stages = stages;
+        _baseline = stages?.Serialize() ?? "";
+        HasDraft = false;
+        _assemblyBar.Visible = _modes.Visible = _apply.Visible = stages is not null;
+        _list.SetStages(stages);
         _list.SetItems(items);
         _messages = messages.ToArray();
         _warnings.Text = $"Xem cảnh báo ({_messages.Length})";
@@ -90,6 +136,29 @@ internal sealed class BomForm : Form
     }
 
     internal void UpdateSizes(IReadOnlyList<ExportItem> items) => _list.UpdateSizes(items);
+
+    private bool ConfirmDiscard() => !HasDraft || _applyAssignments is null || MessageBox.Show(this,
+        "Phân công chưa được áp dụng vào Assembly. Bỏ các thay đổi này?", "Công đoạn chưa áp dụng",
+        MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+    private void ApplyStages()
+    {
+        if (_stages is null || _applyAssignments is null || !HasDraft) return;
+        try
+        {
+            var json = _stages.Serialize();
+            _applyAssignments(json);
+            _baseline = json;
+            HasDraft = false;
+            UpdateActions();
+            MessageBox.Show(this, "Đã áp dụng phân công vào Assembly tổng. Hãy lưu Assembly trong Inventor để giữ thay đổi khi mở lại.",
+                "Công đoạn", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Không áp dụng được công đoạn", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
 
     private static TabPage CreatePage(string caption, Control content)
     {
@@ -100,8 +169,9 @@ internal sealed class BomForm : Form
 
     private Control CreateHeading()
     {
-        var bar = CreateBar(3, new Padding(18, 8, 18, 2));
+        var bar = CreateBar(4, new Padding(18, 8, 18, 2));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bar.Controls.Add(new Label
@@ -112,32 +182,40 @@ internal sealed class BomForm : Form
         _warnings.LinkClicked += (_, _) => UiStyles.ShowOperationResult(this, "Kiểm tra danh sách BOM",
             "Các thành phần bị bỏ qua hoặc thiếu thông tin", string.Join(Environment.NewLine, _messages));
         bar.Controls.Add(_warnings, 1, 0);
+        _apply.Visible = false;
+        bar.Controls.Add(_apply, 2, 0);
         var reload = UiStyles.CreateButton("Tải lại");
         reload.Click += (_, _) =>
         {
+            if (!ConfirmDiscard()) return;
             _tabs.SelectedIndex = 0;
             ReloadRequested?.Invoke(this, EventArgs.Empty);
         };
-        bar.Controls.Add(reload, 2, 0);
+        bar.Controls.Add(reload, 3, 0);
         return bar;
     }
 
     private void UpdateFileName()
     {
         ExportDate = DateTime.Now;
-        _filename.Text = BomTemplateWriter.OutputFileName(_projectName, ExportDate);
+        _filename.Text = SplitStages
+            ? "Xem danh sách tệp trước khi xuất"
+            : SelectedItems.Count > 0 && _list.HasStageFilter
+                ? BomExportBatch.FileName(_projectName, Groups[0], ExportDate)
+                : BomTemplateWriter.OutputFileName(_projectName, ExportDate);
     }
 
     private Control CreateFiles()
     {
-        var files = CreateBar(3, new Padding(18, 0, 18, 10));
-        files.RowCount = 3;
+        var files = CreateBar(3, new Padding(18, 0, 18, 5));
+        files.RowCount = 4;
         files.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         files.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         files.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         files.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         files.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        files.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+        files.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        files.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var pick = UiStyles.CreateButton("Chọn tệp…");
         pick.Click += (_, _) =>
         {
@@ -155,9 +233,27 @@ internal sealed class BomForm : Form
         files.Controls.Add(UiStyles.CreateFieldLabel("Thư mục lưu"), 0, 1);
         files.Controls.Add(_folder, 1, 1);
         files.Controls.Add(browse, 2, 1);
-        files.Controls.Add(UiStyles.CreateFieldLabel("Tên tệp xuất"), 0, 2);
-        files.Controls.Add(_filename, 1, 2);
-        files.SetColumnSpan(_filename, 2);
+        _assemblyBar.Visible = _modes.Visible = false;
+        _assemblyBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _assemblyBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _assemblyBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _assemblyBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _assemblyBar.Controls.Add(UiStyles.CreateFieldLabel("Đơn hàng (Project)"), 0, 0);
+        _assemblyBar.Controls.Add(_order, 1, 0);
+        _assemblyBar.Controls.Add(UiStyles.CreateFieldLabel("Số tủ (Stock Number)"), 2, 0);
+        _assemblyBar.Controls.Add(_count, 3, 0);
+        files.Controls.Add(_assemblyBar, 0, 2);
+        files.SetColumnSpan(_assemblyBar, 3);
+        _modes.Controls.AddRange([_split, _material, _thickness]);
+        var output = CreateBar(2, Padding.Empty);
+        output.MinimumSize = new Size(0, 26);
+        output.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        output.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        output.Controls.Add(_modes, 0, 0);
+        output.Controls.Add(_filename, 1, 0);
+        files.Controls.Add(UiStyles.CreateFieldLabel("Tệp xuất"), 0, 3);
+        files.Controls.Add(output, 1, 3);
+        files.SetColumnSpan(output, 2);
         return files;
     }
 
@@ -183,7 +279,16 @@ internal sealed class BomForm : Form
         CancelButton = close;
         _export.Click += (_, _) =>
         {
-            if (SelectedItems.Count == 0 || !TrySave()) return;
+            if (SelectedItems.Count == 0) return;
+            if (_stages is not null && _excel.CabinetCountEnabled && CabinetCount is null)
+            {
+                MessageBox.Show(this, "Stock Number của Assembly tổng cần là số nguyên dương. Hãy nhập lại số tủ cho lần xuất này.",
+                    "Kiểm tra số lượng tủ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _count.Focus();
+                _count.SelectAll();
+                return;
+            }
+            if (!TrySave()) return;
             UpdateFileName();
             ExportRequested?.Invoke(this, EventArgs.Empty);
         };
@@ -199,9 +304,14 @@ internal sealed class BomForm : Form
     private void UpdateActions()
     {
         var count = SelectedItems.Count;
+        _order.Enabled = _excel.OrderNameEnabled;
+        _count.Enabled = _excel.CabinetCountEnabled;
+        _apply.Enabled = HasDraft && _applyAssignments is not null;
+        _apply.Text = HasDraft ? "Áp dụng công đoạn *" : "Áp dụng công đoạn";
+        UpdateFileName();
         _sizes.Enabled = _tabs.SelectedIndex == 0 && VisibleItems.Count > 0;
         _export.Enabled = count != 0 && _excel.HasEnabledColumns && _saveSettings is not null;
-        _export.Text = $"Xuất BOM ({count})";
+        _export.Text = SplitStages ? $"Xem và xuất ({count})" : $"Xuất BOM ({count})";
     }
 
     private bool TrySave()
